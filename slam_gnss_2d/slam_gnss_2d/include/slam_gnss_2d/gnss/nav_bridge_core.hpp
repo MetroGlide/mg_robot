@@ -64,5 +64,47 @@ class VarianceScale {
 // 分散に倍率をかける (倍率が 1 未満なら、かけない)。
 double ApplyVarianceScale(double variance, double scale);
 
+// 次の測位を出すかを決める設定。
+struct PublishGateConfig {
+  // 前に判定した測位から、これだけ動くまで次の測位を出さない [m]
+  double min_distance_m{1.0};
+  // true: 動いた量を車体のオドメトリで測る (止まっている間に GNSS がふらついても出さない)。
+  // false: GNSS の移動で測る。オドメトリが分からないときも GNSS の移動で測る
+  bool use_odometry{true};
+  // GNSS の移動量とオドメトリの移動量の差の許容 = motion_tolerance_m + motion_tolerance_ratio × オドメトリの移動量。
+  // motion_tolerance_m が負なら比べない
+  double motion_tolerance_m{1.0};
+  double motion_tolerance_ratio{0.2};
+  // 食い違った後、続けて合う測位がこの数だけ揃ったら、出すのを再開する
+  int resume_consecutive{3};
+};
+
+enum class PublishVerdict {
+  kPublish,       // 出す
+  kNotMoved,      // まだ動いていない (使える測位だが、出さない)
+  kInconsistent,  // GNSS の移動がオドメトリの移動と食い違う
+  kResuming,      // 食い違った後、合う測位が揃うのを待っている
+};
+
+// /odom/gps に次の測位を出すかを決める。動いた量は、前に判定した測位 (出さなかったものも含む) から測る。
+// 止まっている間は判定しないので、止まる前の測位が基準のまま残り、動き出した後の最初の測位で、
+// 止まっている間の GNSS の移動が食い違いとして見つかる。
+class PublishGate {
+ public:
+  explicit PublishGate(const PublishGateConfig& config);
+  // gnss は測位の地図の座標、odom は同じときの車体のオドメトリの座標 (分からなければ std::nullopt)
+  PublishVerdict Check(Point2 gnss, std::optional<Point2> odom);
+
+ private:
+  struct Sample {
+    Point2 gnss;
+    std::optional<Point2> odom;
+  };
+  PublishGateConfig config_;
+  std::optional<Sample> reference_;
+  bool inconsistent_{false};
+  int consistent_run_{0};
+};
+
 }  // namespace gnss
 }  // namespace slam_gnss_2d

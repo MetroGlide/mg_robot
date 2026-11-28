@@ -3,8 +3,17 @@ slam_gnss_nav_bridge:
     gnss_input: navpvt
     gnss_topic: /navpvt
     heading_source: computed
-    # この距離 [m] 以上動くまで、次の測位を出さない
+    # 車体がこの距離 [m] 以上動くまで、次の測位を出さない。動いた量は publish_distance_source で測る
+    # (odom: 車体のオドメトリ。止まっている間に単独測位がふらついても出さない / gnss: GNSS の移動で測る従来の動作)
     min_publish_distance: 1.0
+    publish_distance_source: odom
+    # 前に判定した測位からの GNSS の移動量とオドメトリの移動量の差が、motion_tolerance_m + motion_tolerance_ratio × 移動量
+    # を超えたら出さず、続けて合う測位が motion_resume_consecutive 個揃ったら再開する (止まっている間に移った位置を、
+    # 動き出した直後に入れない)。motion_tolerance_m を負にすると比べない。
+    # 例の値の根拠: 実機の記録で、動いている間の 5 s の移動量の差は、単独測位でも 95% 点 0.4 m、最大 0.8 m
+    motion_tolerance_m: 1.0
+    motion_tolerance_ratio: 0.2
+    motion_resume_consecutive: 3
     # アンテナ位置を車体中心 (base_footprint) の位置に直して出す。
     # lever_arm_x / y は URDF の base_footprint -> gps_link のずれと合わせる
     lever_arm_compensation: true
@@ -13,13 +22,15 @@ slam_gnss_nav_bridge:
     # /odom/gps のスタンプを now() からこの秒数だけ過去にする (測位が届くまでの遅れの補正)
     time_offset_sec: 0.0
     # 解の種類ごとに、分散 = max(hAcc, 下限)^2 * 係数 とする。
-    # 係数 1.44 = 1.2^2 は SLAM の gnss.navpvt_hacc_scale (標準偏差を hAcc の 1.2 倍) に合わせた値
+    # 係数 1.44 = 1.2^2 は SLAM の gnss.navpvt_hacc_scale (標準偏差を hAcc の 1.2 倍) に合わせた値。
+    # 単独測位は、実際の誤差が申告より大きい (地図との差は中央値 1.6 m、95% 点 4.6 m) ので、標準偏差を hAcc の 2 倍にし、
+    # EKF が引かれる強さを弱める。max_covariance_threshold と合わせて、hAcc が約 2.5 m を超える単独測位は使わない
     fix_floor_m: 0.02
     fix_scale: 1.44
     float_floor_m: 0.02
     float_scale: 1.44
     single_floor_m: 0.02
-    single_scale: 1.44
+    single_scale: 4.0
     # false にすると、搬送波位相の解が無い (単独測位) 測位を使わない
     accept_single: true
     # 位置の分散の 2 倍がこの値 [m^2] を超える測位は使わない (49.0 は標準偏差 約 4.95 m)
