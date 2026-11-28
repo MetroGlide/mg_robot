@@ -41,7 +41,8 @@ mmi_switch_node:
     trigger_service: /waypoint_sequencer_node/trigger
     requester_id: mmi_switch
     # 開始・停止に割り当てるスイッチの番号 (1: GP12、2: GP13、3: 基板上の USER SW)。0 は使わない。他のスイッチはログだけ
+    # 赤のスイッチは GP13 (2) につながっている
     start_switch: 1
-    stop_switch: 3
+    stop_switch: 2
     # 停止で呼ぶサービス (シーケンサの ~/stop)
     stop_service: /waypoint_sequencer_node/stop

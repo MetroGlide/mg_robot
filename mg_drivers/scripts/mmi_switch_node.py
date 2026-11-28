@@ -62,7 +62,7 @@ class MmiSwitchNode(Node):
         self._requester_id = self.declare_parameter('requester_id', 'mmi_switch').value
         self._start_switch = self.declare_parameter('start_switch', 1).value
         # 走行を止めるスイッチの番号 (0 なら使わない) と、呼ぶサービス
-        self._stop_switch = self.declare_parameter('stop_switch', 3).value
+        self._stop_switch = self.declare_parameter('stop_switch', 2).value
         stop_service = self.declare_parameter(
             'stop_service', '/waypoint_sequencer_node/stop').value
         led_source = self.declare_parameter('led_source', LED_SOURCE_ACTIVITY).value
