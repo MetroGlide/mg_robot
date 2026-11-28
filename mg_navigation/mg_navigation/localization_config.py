@@ -8,7 +8,8 @@ from typing import Dict, Mapping
 # 構成の名前 → launch の引数の値
 #   legacy      実機で最後に走った構成 (タグ v2.1)。watchdog だけ
 #   observe     legacy で走り、自己位置監視と AMCL 検証ゲートを判定と照合だけで並走させる (実機で誤った判定の率を測る)
-#   supervised  最新の構成。自己位置監視 (AMCL 検証ゲートを入れる)、プリセット robust、自己位置監視のプロファイル robust_recovery
+#   supervised  最新の構成。自己位置監視 (AMCL 検証ゲートを入れる)、プリセット robust、自己位置監視のプロファイル
+#               robust_recovery と continuous (減速も短い停止もせずに走り続ける)
 CONFIGS: Dict[str, Dict[str, str]] = {
     'legacy': {
         'localization_monitor': 'watchdog', 'localization_supervisor': 'false', 'localization_gate': 'false',
@@ -20,7 +21,7 @@ CONFIGS: Dict[str, Dict[str, str]] = {
     },
     'supervised': {
         'localization_monitor': 'supervisor', 'localization_supervisor': 'false', 'localization_gate': 'true',
-        'localization_preset': 'robust', 'localization_profile': 'robust_recovery',
+        'localization_preset': 'robust', 'localization_profile': 'robust_recovery,continuous',
     },
 }
 DEFAULT_CONFIG = 'supervised'

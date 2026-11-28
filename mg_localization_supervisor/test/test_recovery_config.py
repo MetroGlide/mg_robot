@@ -208,6 +208,20 @@ def test_robust_recovery_confirms_by_scan_match_and_asks_to_observe():
     assert config.anchors.max_distance_m == base.anchors.max_distance_m
 
 
+def test_continuous_never_slows_nor_stops_for_localization():
+    """構成 supervised の既定 (robust_recovery,continuous): 自己位置の都合で減速も停止もしない。判定と照合は残す。"""
+    recovery = load_config(SUPERVISION, 'robust_recovery').with_gate(True)
+    config = load_config(SUPERVISION, 'robust_recovery,continuous').with_gate(True)
+    assert all(action == 'normal' for cells in config.conduct.table.values() for action in cells.values())
+    assert not config.machine.request_hold and config.machine.recovery_enabled
+    assert config.observe is None
+    assert not config.gate.settings.hold_enabled
+    # 収束の確認と判定は robust_recovery のまま
+    assert config.convergence == recovery.convergence and config.detectors.keys() == recovery.detectors.keys()
+    # LiDAR を失ったときの速度の上限は残す
+    assert config.sensor_sets and all(s.speed_limit_mps > 0.0 for s in config.sensor_sets)
+
+
 # ---------------------------------------------------------------- gnss_fallback = 以前の動作
 
 def test_gnss_fallback_matches_the_previous_initializer():

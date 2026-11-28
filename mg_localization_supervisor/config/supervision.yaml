@@ -372,6 +372,10 @@ gate:
     gnss_hold_after_distrust: true
     # 決まらずに止めた回数がこれに達した後の停止では、推測航法姿勢の周りを初期全周探索 (initial_search) で探す
     wide_search_after_holds: 2
+    # 走行を止める要求 (補正の前と、決まらないとき) を出さない。補正は走りながらその場でかけ、決まらないときも止めずに
+    # 照合を続ける (道路の横断など、止まるのが望ましくない区間があるため。プロファイル continuous と組で使う)。
+    # 止めて照合する形に戻すときは true
+    hold_enabled: false
 
   # 遮断条件 (判定の書き方)。どれかの異常が close_after_sec 続いたら閉じる。誤って閉じても照合 1 回で戻る。
   # 名前は判定のインスタンスと分ける (状態のメッセージに両方を並べる)
@@ -468,5 +472,7 @@ profiles:
   hypotheses: profiles/hypotheses.yaml
   # 止まったままでも確かめて戻り、決められなければ首を振って観測を増やす復旧
   robust_recovery: profiles/robust_recovery.yaml
+  # 減速も短い停止もせずに走り続ける (robust_recovery の後に重ねる)
+  continuous: profiles/continuous.yaml
   # シナリオ試験で /initialpose から故障を注入するとき (実機では使わない)
   fault_injection: profiles/fault_injection.yaml
