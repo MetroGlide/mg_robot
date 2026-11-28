@@ -105,6 +105,9 @@ class GateSettings:
     # 拡大探索: 決まらずに止めた回数がこれに達した後の停止の間は、推測航法姿勢 (なければ融合の結果) の周りを、
     # 初期全周探索 (設定の initial_search) で探して候補に足す。0 なら使わない
     wide_search_after_holds: int = 0
+    # 走行を止める要求 (補正の前と、決まらないとき) を出すか。偽なら、補正は差の大きさによらず走りながらその場でかけ、
+    # 決まらないときは止めずに照合を続ける (止めて照合する期間と拡大探索は、止めないまま同じ時間・回数で行う)
+    hold_enabled: bool = True
 
 
 @dataclass
@@ -412,9 +415,16 @@ class MotionGate:
         out.gate_open = self.state in (GateState.UNCONFIRMED, GateState.OPEN)
         if self.state == GateState.CORRECTING:
             out.hold, out.hold_reason = True, 'correction'
-        elif self._undecided_hold_since is not None:
+        elif self._undecided_hold_since is not None and self.settings.hold_enabled:
             out.hold, out.hold_reason = True, 'undecided'
         return out
+
+    def _undecided_event(self, active: bool, level: str, out: GateStep, **fields: Any) -> None:
+        """決まらないときの照合の期間の始まりと終わり。止めるときは停止のイベント (hold)、止めないときは undecided。"""
+        if self.settings.hold_enabled:
+            out.events.append(GateEvent('hold', level, {'active': active, 'reason': 'undecided', **fields}))
+        else:
+            out.events.append(GateEvent('undecided', level, {'active': active, **fields}))
 
     def _advance(self, t: float, motion: Pose2) -> None:
         s = self.settings
@@ -590,7 +600,7 @@ class MotionGate:
         self._fallback_done = True
         self._undecided_holds = 0
         if self._undecided_hold_since is not None:
-            out.events.append(GateEvent('hold', 'info', {'active': False, 'reason': 'undecided'}))
+            self._undecided_event(False, 'info', out)
         self._undecided_hold_since = None
         out.events.append(GateEvent('gate_opened', 'info', {'how': how, **_pose_fields(pose)}))
 
@@ -610,8 +620,8 @@ class MotionGate:
                  fused: Optional[Pose2]) -> None:
         """決めた姿勢 (今の時刻) へ戻す。融合の結果との差が小さければその場で、大きければ止まってから。"""
         s = self.settings
-        # 判定だけのときは止まるのを待たない (止める要求を出さないので、待つと上限の時間まで決着が遅れる)
-        if (self.config.observe_only or fused is None
+        # 判定だけのときと、止める要求を出さないときは、止まるのを待たない (待つと上限の時間まで決着が遅れる)
+        if (self.config.observe_only or not s.hold_enabled or fused is None
                 or not separated(pose, fused, s.small_correction_m, s.small_correction_rad)):
             if targets == 'none':
                 self._open(t, 'adopted', out, pose, motion)
@@ -635,13 +645,14 @@ class MotionGate:
                     self._pose_now(snapshot, self.settings.fused))
 
     def _watch_limits(self, t: float, out: GateStep) -> None:
-        """閉じたまま決まらないときの上限。超えたら止めて照合し、決まらなければ解いて少し走らせる。"""
+        """閉じたまま決まらないときの上限。超えたら止めて照合し、決まらなければ解いて少し走らせる
+        (止める要求を出さないときは、止めずに同じ期間の照合をする)。"""
         s = self.settings
         if self._undecided_hold_since is not None:
             if t - self._undecided_hold_since >= s.undecided_hold_sec:
                 self._undecided_hold_since = None
                 self._next_undecided_hold = self._odometer + s.undecided_drive_m
-                out.events.append(GateEvent('hold', 'warn', {'active': False, 'reason': 'undecided'}))
+                self._undecided_event(False, 'warn', out)
             return
         since_t, since_odometer = self._closed_since
         over = self._escalated or t - since_t >= s.max_closed_sec or self._odometer - since_odometer >= s.max_closed_m
@@ -649,9 +660,8 @@ class MotionGate:
             self._undecided_hold_since = t
             self._undecided_holds += 1
             self._next_match = min(self._next_match, t)
-            out.events.append(GateEvent('hold', 'warn', {
-                'active': True, 'reason': 'undecided', 'closed_sec': round(t - since_t, 1),
-                'closed_m': round(self._odometer - since_odometer, 1)}))
+            self._undecided_event(True, 'warn', out, closed_sec=round(t - since_t, 1),
+                                  closed_m=round(self._odometer - since_odometer, 1))
 
     # ------------------------------------------------------------------ 照合
 
