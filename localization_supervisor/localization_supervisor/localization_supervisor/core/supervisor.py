@@ -30,7 +30,7 @@ import numpy as np
 
 from .anchors import Anchor, AnchorStore
 from .conduct import Action as ConductAction, Conduct, ConductInputs, ConductPlanner, Situation
-from .config import SupervisorConfig
+from .config import SupervisorConfig, profile_names
 from .detectors.common import position_std
 from .geometry import Pose2
 from .interfaces import (
@@ -172,6 +172,9 @@ class Supervisor:
             config.fusion_type, config.fusion_params, infos,
             config.independent_sources(), config.derived_sources())
         self.machine = StateMachine(config.machine)
+        # 走行制約は、自己位置状況を保つため作り直さず、設定 (対応表など) だけをプロファイルの値に差し替える
+        if self.conduct is not None and config.conduct is not None:
+            self.conduct.config = config.conduct
         self.anchors = AnchorStore(config.anchors) if config.anchors is not None else None
         self.safety = FootprintChecker(config.safety) if config.safety is not None else None
         self.scans: Optional[ScanBuffer] = config.scan_buffer.make() if config.scan_buffer is not None else None
@@ -212,9 +215,11 @@ class Supervisor:
         return self._suspect_since
 
     def set_profile(self, profile: str) -> None:
-        """プロファイルを切り替える ('' は基本設定)。判定・総合・状態遷移・アンカーは作り直す (状態は NORMAL から)。"""
-        if profile and profile not in self._base.profiles:
-            raise ValueError(f'unknown profile {profile!r} (profiles: {sorted(self._base.profiles)})')
+        """プロファイルを切り替える ('' は基本設定。カンマで区切ると左から順に重ねる)。判定・総合・状態遷移・アンカーは
+        作り直す (状態は NORMAL から)。"""
+        unknown = [name for name in profile_names(profile) if name not in self._base.profiles]
+        if unknown:
+            raise ValueError(f'unknown profile {",".join(unknown)!r} (profiles: {sorted(self._base.profiles)})')
         before = self._profile
         self._profile = profile
         self._rebuild()

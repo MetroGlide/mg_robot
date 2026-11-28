@@ -161,3 +161,17 @@ def test_supervisor_profile_switch_reports_an_event_and_rejects_unknown_profiles
     store = make_store(supervisor.config)
     names = [e.name for e in supervisor.step(store.snapshot(0.0)).events]
     assert names == ['localization.profile_changed']
+
+
+def test_supervisor_profile_switch_accepts_stacked_profiles():
+    """カンマで区切ったプロファイルは、左から順に重ねる (起動時のパラメータ profile と ~/set_profile の両方)。"""
+    config = parse_config(_raw(), profiles={
+        'strict': {'fusion': {'params': {'confirm_level': 2.0}}},
+        'calm': {'fusion': {'params': {'suspect_level': 1.5}}}})
+    supervisor = Supervisor(config)
+    supervisor.set_profile('strict,calm')
+    assert supervisor.profile == 'strict,calm'
+    assert supervisor.fusion.params['confirm_level'] == 2.0 and supervisor.fusion.params['suspect_level'] == 1.5
+    with pytest.raises(ValueError):
+        supervisor.set_profile('strict,missing')
+    assert supervisor.profile == 'strict,calm'
