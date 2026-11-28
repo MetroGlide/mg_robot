@@ -18,6 +18,7 @@ lamps:
   obstacle_slowdown: {response: normal, motion: moving, description: 障害物で減速して走行中}
   localization_recovering_drive: {response: watch, motion: moving, description: 自己位置を復旧しながら走行中}
   localization_slowdown: {response: watch, motion: moving, description: 自己位置の不確かさで減速して走行中}
+  localization_suspect_drive: {response: watch, motion: moving, description: 自己位置のずれの疑いを確かめながら走行中}
   no_lidar_drive: {response: watch, motion: moving, description: LiDAR なしで走行中}
   localization_unknown: {response: watch, motion: moving, description: 自己位置の状態が届かないまま走行中}
   # 止まって待っている
@@ -25,6 +26,7 @@ lamps:
   action: {response: normal, motion: waiting, description: 到着後のアクションを実行中}
   goal_reached: {response: normal, motion: waiting, description: 全地点に到着}
   obstacle_stop: {response: watch, motion: waiting, description: 障害物で停止して待っている}
+  path_blocked_wait: {response: watch, motion: waiting, description: 経路が塞がっていて、障害物の手前で待っている}
   paused: {response: operator, motion: waiting, description: 人などの要求で一時停止中}
   trigger_wait: {response: start, motion: waiting, description: wait_trigger で、ボタンでの開始を待っている}
   ready_to_start: {response: start, motion: waiting, description: ボタンで走行を始められる}

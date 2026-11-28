@@ -1,11 +1,11 @@
-"""「いまの活動」の合成に使う入力 (collision_monitor の状態・BT のリカバリー・遠回りの棄却・自己位置監視の状態) を保持する。
+"""「いまの活動」の合成に使う入力 (collision_monitor の状態・BT のリカバリーと経路の塞がり・遠回りの棄却・自己位置監視の状態) を保持する。
 
 購読して最新の値を保存するだけで、判定は activity.py が行う。
 """
 from __future__ import annotations
 
 import threading
-from typing import FrozenSet, Optional, Set
+from typing import FrozenSet, Hashable, Optional, Set
 
 import rclpy.node
 from action_msgs.msg import GoalStatus, GoalStatusArray
@@ -22,10 +22,17 @@ from mg_waypoint_navigation.waypoint_sequencer.activity import (
     LocalizationInput,
     RECOVERY_NODE_NAMES,
 )
+from mg_waypoint_navigation.waypoint_sequencer.bt_progress import (
+    BtProgressTracker,
+    RecoveryProgress,
+)
 
 # 走行に戻ったことを示す BT ノード。これが動き出したら、リカバリーは終わっている
 _FOLLOW_PATH_NODE = 'FollowPath'
 _RUNNING = 'RUNNING'
+
+# LocalizationCheck.status の異常
+_CHECK_ANOMALY = 1
 
 # Nav2 のゴールが生きている状態
 _LIVE_GOAL_STATUSES = frozenset(
@@ -68,6 +75,7 @@ class ActivitySources:
         self._lock = threading.Lock()
         self._collision: Optional[CollisionInput] = None
         self._recovery_nodes: Set[str] = set()
+        self._bt_progress = BtProgressTracker(RECOVERY_NODE_NAMES)
         self._rejected_detour: Optional[DetourInput] = None
         self._nav_goal_live = False
         self._external_since: Optional[float] = None
@@ -110,7 +118,9 @@ class ActivitySources:
         with self._lock:
             self._localization = LocalizationInput(
                 state=msg.state, situation=msg.situation, speed_limit=msg.speed_limit,
-                sensor_set=msg.sensor_set, blame=msg.blame)
+                sensor_set=msg.sensor_set, blame=msg.blame, last_event=msg.last_event,
+                anomalies=tuple(c.name for c in msg.checks if c.status == _CHECK_ANOMALY),
+                possible_error_m=msg.possible_error_m, clearance_m=msg.clearance_m)
             self._localization_received_at = received_at
 
     @property
@@ -154,6 +164,7 @@ class ActivitySources:
     def on_bt_log(self, msg: BehaviorTreeLog) -> None:
         with self._lock:
             for event in msg.event_log:
+                self._bt_progress.on_event(event.node_name, event.current_status)
                 if event.node_name == _FOLLOW_PATH_NODE:
                     if event.current_status == _RUNNING:
                         self._recovery_nodes.clear()
@@ -169,10 +180,26 @@ class ActivitySources:
                 DetourInput(msg.path_length, msg.limit) if msg.rejected else None)
 
     def clear_navigation_state(self) -> None:
-        """走行中でなくなったときに、リカバリーと遠回りの棄却の記録を消す。"""
+        """走行中でなくなったときに、リカバリー (回数・段階を含む)・経路の塞がり・遠回りの棄却の記録を消す。"""
         with self._lock:
             self._recovery_nodes.clear()
+            self._bt_progress.clear()
             self._rejected_detour = None
+
+    def set_goal(self, goal_key: Hashable) -> None:
+        """走行の対象 (地点の番号など) を伝える。変わったら、リカバリーの回数を数え直す。"""
+        with self._lock:
+            self._bt_progress.set_goal(goal_key)
+
+    @property
+    def recovery_progress(self) -> Optional[RecoveryProgress]:
+        with self._lock:
+            return self._bt_progress.progress
+
+    @property
+    def path_blocked(self) -> bool:
+        with self._lock:
+            return self._bt_progress.path_blocked
 
     @property
     def rejected_detour(self) -> Optional[DetourInput]:

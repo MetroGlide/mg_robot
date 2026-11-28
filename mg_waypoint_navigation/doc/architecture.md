@@ -200,6 +200,7 @@ stateDiagram-v2
 | `activity_localization_requesters` | string[] | 一時停止の要求元のうち、自己位置監視のもの (`localization_hold` にする)。送る側の `requester_id` と合わせる |
 | `activity_watchdog_requesters` | string[] | 一時停止の要求元のうち、センサの見張りのもの (`watchdog_pause` にする)。送る側の `requester_id` と合わせる |
 | `activity_lamps_file` | string | 活動の code ごとの状態ランプの意味の表。空ならパッケージの `config/activity_lamps.yaml` |
+| `activity_recovery_step_changes` | bool | リカバリーの段階が変わるたびに、code が同じでも活動の変化として扱う (履歴とイベントに 1 件ずつ残す)。`false` なら code の変化だけ (段階と結果は `detail` にだけ出る)。リカバリーが続いてイベントの中継の履歴を埋めるときに切る |
 
 > 読み込み済みの地図の記録は、`load_map` アクションと `~/load_map` を通した読み込みだけが更新する。
 > `/map_server/load_map` などを直接呼んだ場合は記録とずれる。
@@ -213,9 +214,9 @@ stateDiagram-v2
 - **色は効果で決める**: 自己位置の活動は、監督の状態の名前ではなく、実際の効果 (一時停止の要求元、`speed_limit > 0`、センサ構成) から決める。構成 (`legacy` / `observe` / `supervised`) で状態の名前の意味が違うため。自己位置の活動は走行中だけ出し、止まり続ける活動にはしない。
 - **遠回りの棄却**: 判定は `CommitPath` が行い、シーケンサは最新の判定を保持する (採用の判定が届く、または走行中でなくなると消える)。最新の判定が棄却で、かつリカバリー中のときだけ、リカバリーの表示に代えて `detour_rejected` を出す。棄却しても今の経路で走れているときは出さず、停止・進めないの表示も隠さない。棄却している間、定期の再計画は経路の近くが塞がっていると止まるので、判定が届くのはリカバリーの引き直しのときが中心。
 - **外部のゴールの判定**: Nav2 のアクションに生きたゴール (ACCEPTED / EXECUTING) があり、シーケンサ自身が送ったゴールが結果の返るまでの間に無く (`WaypointNavigator.has_live_goal`)、その状態が `EXTERNAL_GOAL_HOLD_SEC` 続いたとき。この時間は、シーケンサのゴールの結果とアクションの状態の到着順の差を吸収するためのもの。アクションの状態は変化したときしか届かないので、発行側が居なくなったら最後の値を捨てる。
-- **変化の判定**: 合成した code が `activity_min_duration_sec` 続いたときだけ採る (`ActivityDebouncer`)。ただし止まっていることを示す活動 (一時停止の 3 つ、`departure_wait`、`action`、`error`、`trigger_wait`、`ready_to_start`。`IMMEDIATE_CODES`) は、短くてもすぐに採る。判定にかかるのは走行中の活動の揺れだけ。採るまでは前の活動を出し続けるので、ランプと履歴は同じ活動を指す。短い揺れ (遷移の途中の一瞬の状態など) は消え、その秒数だけ表示が遅れる。採った code の開始は、新しい code が出始めた時刻にさかのぼる。
-- **配信**: `activity_freq_hz` のタイマーからだけ合成する (専用の callback group)。状態が変わってから、最大でタイマーの周期 (と変化の判定の秒数) だけ遅れる。`elapsed_sec` は同じ `code` が続いている秒数。
-- **記録**: 採った code が変わるたびに、イベント `sequencer.activity_changed` を出す (`from`・`to`・`text`・`detail`・`index`・`total`、ランプの意味 `lamp_response`・`lamp_motion`、前の code が続いた秒数 `from_sec`、新しい code がすでに続いている秒数 `since_sec`)。Web UI の活動の履歴は、このイベントから作る。`detail` や残り距離の変化だけでは出さない。`activity_min_duration_sec` を `0` にして活動が細かく揺れると、イベントの中継が保つ直近の履歴 (全種類で共有) を、このイベントが占める。
+- **変化の判定**: 合成した活動が `activity_min_duration_sec` 続いたときだけ採る (`ActivityDebouncer`)。活動は code と `variant` (同じ code の中の区別。配信しない) の組で比べる。`variant` を持つのはリカバリーの回と段階だけ (`activity_recovery_step_changes`)。ただし止まっていることを示す活動 (一時停止の 3 つ、`departure_wait`、`action`、`error`、`trigger_wait`、`ready_to_start`。`IMMEDIATE_CODES`) は、短くてもすぐに採る。判定にかかるのは走行中の活動の揺れだけ。採るまでは前の活動を出し続けるので、ランプと履歴は同じ活動を指す。短い揺れ (遷移の途中の一瞬の状態など) は消え、その秒数だけ表示が遅れる。採った code の開始は、新しい code が出始めた時刻にさかのぼる。
+- **配信**: `activity_freq_hz` のタイマーからだけ合成する (専用の callback group)。状態が変わってから、最大でタイマーの周期 (と変化の判定の秒数) だけ遅れる。`elapsed_sec` は同じ活動 (code と `variant`) が続いている秒数 (リカバリーでは今の段階の秒数)。
+- **記録**: 採った活動が変わるたびに、イベント `sequencer.activity_changed` を出す (`from`・`to`・`text`・`detail`・`index`・`total`、ランプの意味 `lamp_response`・`lamp_motion`、前の活動が続いた秒数 `from_sec`、新しい活動がすでに続いている秒数 `since_sec`)。リカバリーの段階が変わったときは `from` と `to` がどちらも `recovery` になる。Web UI の活動の履歴は、このイベントから作る。`detail` や残り距離の変化だけでは出さない。`activity_min_duration_sec` を `0` にして活動が細かく揺れると、イベントの中継が保つ直近の履歴 (全種類で共有) を、このイベントが占める。リカバリーが長く続くときも、段階ごとに 1 件ずつ増える (`activity_recovery_step_changes` で止められる)。
 - **`text` は固定の短い説明**で、変わる数値は `index` / `total` / `remaining` で渡す (自己位置の活動の速度の上限などは `detail` に入れる)。健全性は `/diagnostics_agg`。
 - **状態ランプの意味**: code ごとに、人がどうすればよいか (`lamp_response`: normal・watch・act・operator・start・none) と、動いているか (`lamp_motion`: moving・waiting・handling) を `config/activity_lamps.yaml` (`activity_lamps_file`) で決め、`~/activity` に入れる。Web UI の状態ランプと MMI の LED1 は、この 2 つから自分の見た目 (色・点灯 / 点滅) を決める。表が活動の code と食い違うと、起動で落ちる。表の全体は `~/activity_lamps` (`mg_msgs/ActivityLampTable`、transient_local) に 1 回出す (Web UI のランプの見方のページが使う)。
 
@@ -223,19 +224,21 @@ stateDiagram-v2
 
 | 条件 | `code` |
 | :--- | :--- |
-| 一時停止の要求で止まっている (`SUSPENDED`、または `IDLE` で走行中でなく要求が出ている) で、要求元に自己位置監視 (`activity_localization_requesters`) がある | `localization_hold` (`detail` は全部の要求元) |
+| 一時停止の要求で止まっている (`SUSPENDED`、または `IDLE` で走行中でなく要求が出ている) で、要求元に自己位置監視 (`activity_localization_requesters`) がある | `localization_hold` (`detail` は全部の要求元と、自己位置監視の状態が届いていれば、止めている理由: 状態・状況・異常の検査名・誤差の見込みと余裕・疑わしい情報源・直近の出来事 `last_event`) |
 | 同上で、要求元にセンサの見張り (`activity_watchdog_requesters`) がある | `watchdog_pause` (同上) |
 | 同上 | `paused` (同上) |
 | `ON_STARTING` | `departure_wait` (`remaining` は残り秒数) |
 | `ON_ARRIVING` | `action` (`detail` はアクションの type) |
 | `ERROR` で走行中でない | `error` |
 | 走行中: リカバリー中で、直近の経路の候補を遠回りが長すぎるとして棄却中 | `detour_rejected` (`detail` は経路の長さと上限) |
-| 走行中: リカバリー中 | `recovery` |
+| 走行中: リカバリー中 | `recovery` (`detail` は回数・段階・これまでの段階の結果。[リカバリーの段階](#リカバリーの段階と結果)) |
 | 走行中: collision_monitor が停止、`source_timeout:` | `sensor_timeout_stop` |
 | 走行中: collision_monitor が停止 | `obstacle_stop` (`detail` はポリゴン名) |
 | 走行中: 位置が `stall_warn_sec` 以上進まない (シーケンサのゴールだけ) | `no_progress` |
-| 走行中: 自己位置監視の state が `ISOLATED`・`RECOVERING`・`DEGRADED` | `localization_recovering_drive` (`detail` は状態・状況・速度の上限・疑わしい情報源) |
+| 走行中: 定期の再計画の `IsPathBlocked` (`HoldReplanWhileBlocked`) の直近の結果が「塞がっている」(RPP が障害物の手前で待っている) | `path_blocked_wait` |
+| 走行中: 自己位置監視の state が `ISOLATED`・`RECOVERING`・`DEGRADED` | `localization_recovering_drive` (`detail` は状態・状況・異常の検査名・速度の上限・誤差の見込みと余裕・疑わしい情報源) |
 | 走行中: 自己位置監視の `speed_limit > 0` | `localization_slowdown` (同上) |
+| 走行中: 自己位置監視の state が `SUSPECT` (速度の上限なし) | `localization_suspect_drive` (同上) |
 | 走行中: 自己位置監視の `sensor_set` が `no_lidar` | `no_lidar_drive` (同上) |
 | 走行中: 自己位置監視の状態が届かない・古い (入力を使う設定のとき) | `localization_unknown` |
 | 走行中: collision_monitor が減速 (`slowdown` と `approach`) | `obstacle_slowdown` |
@@ -252,6 +255,16 @@ stateDiagram-v2
 活動を足すときは、`activity.py` の code の定数・`RULES`・`PRIORITY`、`mg_msgs/msg/NavigationActivity.msg` の定数、ランプの意味の表 (`config/activity_lamps.yaml`)、Web UI の `ACTIVITY_CODE` (`types/ros.ts`)・文言の補足の表 (`activityText.ts` の `SHOW_DETAIL`・`SHOW_ELAPSED`)、この表を合わせて変える (ランプの意味の表の書き忘れは、起動とテストで落ちる)。
 
 リカバリーは、BT のログで実行中の BT ノード名から決める。名前と文言の表は `activity.py` の `RECOVERY_TEXTS` で、自作の BT の名前 (`SpinLeftAndReplan` など) を先に、Nav2 既定の BT 用の汎用の名前 (`Spin`、`BackUp`、`Wait`) を後に置く。BT の XML を変えたら、この表も合わせる (`test_bt_recovery_names.py` が照合する)。`FollowPath` が動き出したとき、走行中でなくなったときは、リカバリーの記録を消す。
+
+#### リカバリーの段階と結果
+
+BT のログの状態変化を `waypoint_sequencer/bt_progress.py` (`BtProgressTracker`、ROS に依存しない) が順に読み、リカバリーの進み具合と経路の塞がりを保つ。
+
+- **回**: `RecoveryFallback` が RUNNING になるたびに 1 回と数える。同じ走行の対象 (地点の番号・手動ゴール・外部のゴールの組) の間は数え続け、対象が変わったとき、走行中でなくなったときに数え直す。
+- **段階**: `RECOVERY_TEXTS` にある名前のうち、ほかの段階が動いていないときに RUNNING になったもの。段階の中の `Spin`・`Wait` などは段階に数えない (段階の外の最後の `Wait` は数える)。
+- **段階の結果**: 段階が SUCCESS なら「通れる経路を得た」、途中で止められたら (IDLE) 「中断」。FAILURE なら、その段階の間に FAILURE を返した直近の子ノードの名前を `CHILD_FAILURE_TEXTS` で文言にする (`ComputePathToPose` は計画失敗、`Inverter` は引き直した経路も塞がっている、など)。表にない名前は数えない (`ReactiveFallback` が毎周期評価する `GoalUpdated`・`IsPathClear` の FAILURE を拾わないため)。表にないときの結果は「失敗」。
+- **経路の塞がり**: 定期の再計画の `IsPathBlocked` に `HoldReplanWhileBlocked` の名前を付け、その直近の結果 (IDLE は除く) を保つ。リカバリーに入ったとき、走行中でなくなったときに消す。待ち行列の BT (`mg_navigate_to_pose_queue_wait.xml`) の再計画にはこの判定がないので、`path_blocked_wait` は出ない。
+- Nav2 (Humble) のアクションの結果には失敗の種類がないので、結果は「どのノードが失敗したか」までの粒度。BT の XML の名前は、`test_bt_recovery_names.py` が表と照合する (段階の中の子ノード・`RecoveryFallback`・`HoldReplanWhileBlocked`)。
 
 **制約**
 
