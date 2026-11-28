@@ -3,7 +3,10 @@
 ROS に依存しない。名前の表は mg_waypoint_navigation/behavior_trees の XML と合わせる
 (test_bt_recovery_names.py が照合する)。
 
-BT のログは状態が変わったノードだけを、子 → 親の順に並べて届く。親の RUNNING は子より先に届く。
+BT のログは状態が変わったノードだけを、変わった順に並べて届く。子の結果は親の結果より先に届く。
+親の RUNNING が子より先に届くかはノードの種類による (ReactiveFallback は tick を終えてから RUNNING になる
+ことがあり、同じ tick ですぐ失敗した Sequence は RUNNING を経ずに結果だけが届くことがある)。
+そのため、回は段階の事象が届いた時点でも始め、段階は結果だけが届いても 1 段と数える。
 """
 from __future__ import annotations
 
@@ -81,35 +84,44 @@ class BtProgressTracker:
         if node_name == RECOVERY_ROOT_NODE:
             self._on_root(status)
             return
-        if not self._in_round:
+        if status == _FAILURE and node_name in CHILD_FAILURE_TEXTS:
+            # 段階の RUNNING より先に届いた子の結果も使えるよう、段階の外でも直近を保つ
+            self._failed_child = node_name
             return
-        if self._stage is None:
-            if node_name in self._stage_names and status == _RUNNING:
-                self._stage = node_name
-                self._step += 1
-                self._failed_child = None
-            return
-        if node_name == self._stage:
-            if status != _RUNNING:
+        if self._stage is not None:
+            if node_name == self._stage and status != _RUNNING:
                 self._finish_stage(status)
             return
-        if status == _FAILURE and node_name in CHILD_FAILURE_TEXTS:
-            self._failed_child = node_name
+        if node_name not in self._stage_names or status == _IDLE:
+            return
+        self._open_round()
+        self._stage = node_name
+        self._step += 1
+        if status != _RUNNING:
+            # RUNNING を経ずに結果だけが届いた段階 (同じ tick ですぐ終わった)
+            self._finish_stage(status)
+        else:
+            self._failed_child = None
+
+    def _open_round(self) -> None:
+        if self._in_round:
+            return
+        self._in_round = True
+        self._round += 1
+        self._step = 0
+        self._stage = None
+        self._finished = []
+        # リカバリーに入ったら、走行中の塞がりの判定は古い
+        self._path_blocked = False
 
     def _on_root(self, status: str) -> None:
         if status == _RUNNING:
-            if not self._in_round:
-                self._in_round = True
-                self._round += 1
-                self._step = 0
-                self._stage = None
-                self._finished = []
-                # リカバリーに入ったら、走行中の塞がりの判定は古い
-                self._path_blocked = False
+            self._open_round()
             return
         if self._stage is not None:
             self._finish_stage(_IDLE)
         self._in_round = False
+        self._failed_child = None
 
     def _finish_stage(self, status: str) -> None:
         if status == _SUCCESS:

@@ -58,6 +58,37 @@ class TestRecoveryProgress:
         assert progress.finished[-1] == StageResult(
             'ClearAndReplan', '引き直した経路も塞がっている')
 
+    def test_root_running_after_first_stages(self):
+        # ReactiveFallback は tick を終えてから RUNNING になり、最初の段階の事象より後に届くことがある
+        tracker = make_tracker()
+        feed(tracker,
+             ('FollowPath', 'FAILURE'), ('GoalUpdated', 'FAILURE'), ('IsPathClear', 'FAILURE'),
+             ('EscapeKeepout', 'RUNNING'), ('FindFreeStart', 'FAILURE'),
+             ('EscapeKeepout', 'FAILURE'), ('Replan', 'RUNNING'),
+             (RECOVERY_ROOT_NODE, 'RUNNING'))
+        assert tracker.progress == RecoveryProgress(1, 2, 'Replan', (
+            StageResult('EscapeKeepout', '対象外 (進入禁止の領域の外)'),))
+
+    def test_stage_with_only_its_result(self):
+        # 同じ tick ですぐ失敗した Sequence は、RUNNING を経ずに結果だけが届くことがある
+        tracker = make_tracker()
+        start_round(tracker)
+        feed(tracker, ('FindFreeStart', 'FAILURE'), ('EscapeKeepout', 'FAILURE'),
+             ('ComputePathToPose', 'FAILURE'), ('Replan', 'FAILURE'),
+             ('ClearAndReplan', 'RUNNING'))
+        assert tracker.progress == RecoveryProgress(1, 3, 'ClearAndReplan', (
+            StageResult('EscapeKeepout', '対象外 (進入禁止の領域の外)'),
+            StageResult('Replan', '計画失敗')))
+
+    def test_child_failure_before_round_does_not_leak_into_next_round(self):
+        tracker = make_tracker()
+        start_round(tracker)
+        feed(tracker, ('ComputePathToPose', 'FAILURE'), (RECOVERY_ROOT_NODE, 'FAILURE'),
+             (RECOVERY_ROOT_NODE, 'IDLE'))
+        start_round(tracker)
+        feed(tracker, ('Replan', 'RUNNING'), ('Replan', 'FAILURE'))
+        assert tracker.progress.finished == (StageResult('Replan', '失敗'),)
+
     def test_nested_action_is_not_a_stage(self):
         tracker = make_tracker()
         start_round(tracker)
