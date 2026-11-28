@@ -14,6 +14,7 @@ RUN apt-get update \
     libyaml-cpp-dev \
     libopencv-dev \
     ros-${ROS_DISTRO}-ublox-msgs \
+    ros-${ROS_DISTRO}-diagnostic-updater \
     ros-${ROS_DISTRO}-rosbag2-cpp \
     ros-${ROS_DISTRO}-rosbag2-storage-mcap \
     ros-${ROS_DISTRO}-tf2-ros \
