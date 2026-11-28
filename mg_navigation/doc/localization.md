@@ -92,7 +92,16 @@ AMCL の位置の共分散を監視し、大きい状態が続いたら、`gnss_
 | :--- | :--- | :--- |
 | `legacy` | watchdog だけ (タグ v2.1 の構成) | 戻すルート |
 | `observe` | `legacy` で走り、自己位置監視ノードと AMCL 検証ゲートを判定と照合だけで並走させる (AMCL 検証ゲートは開けたまま、姿勢補正も停止もしない) | 実機で誤った判定の率を測る |
-| `supervised` | 自己位置監視 (AMCL 検証ゲートを入れる)、プリセット `robust`、自己位置監視のプロファイル `robust_recovery` | 既定。最新の構成 |
+| `supervised` | 自己位置監視 (AMCL 検証ゲートを入れる)、プリセット `robust`、自己位置監視のプロファイル `robust_recovery,continuous` (減速も短い停止もせずに走り続ける。下記) | 既定。最新の構成 |
+
+### 走り続ける (減速も短い停止もしない)
+
+道路の横断など、減速や一時停止が望ましくない区間があるので、構成 `supervised` は全区間で同じに、自己位置の都合では減速も停止もしない。判定・照合・姿勢補正と、状態・イベントはそのまま出る。
+
+- プロファイル `continuous`: 走行制約の表をすべて `normal` (減速しない)、自己位置監視の停止要求を出さない (走りながら復旧する)、観測を増やす首振りをしない。
+- AMCL 検証ゲートの `hold_enabled: false` (`supervision.yaml`): 補正は大きさによらず走りながらその場でかけ、照合で決まらないときも止めずに照合を続ける ([motion_gate.md](../../localization_supervisor/doc/motion_gate.md#決まらないときの上限))。
+- LiDAR を失ったときのセンサ構成の速度の上限は、センサ故障の扱いとして残す。
+- 代わりに、推定が実際にずれても、通常の速度で走りながら照合と補正を待つ。そのあいだの安全は、障害物の検知とオペレータに頼る。
 
 - 実機では `legacy` → `observe` → `supervised` の順に有効にする。`observe` のイベントでは、AMCL 検証ゲートが補正したはずの姿勢 (`localization.pose_reset` の `applied=false`) と閉じた理由を見る。
 - 比べる構成 (シミュレータ・再生) は `legacy` と `supervised` ([台帳](./localization_failure_ledger.md#比べる構成))。
@@ -110,6 +119,7 @@ AMCL の位置の共分散を監視し、大きい状態が続いたら、`gnss_
 
 プリセット `robust` は構成 `supervised` に入っている。実機の前に、シミュレータで `make scenario-test-all TIER=smoke` と `make scenario-test-all TAGS=localization` が通ることを確かめる。
 - 戻し方 (軽い順):
+  - 減速と自己位置監視の停止要求を戻す: `LOCALIZATION_PROFILE=robust_recovery` (`continuous` を外す)。AMCL 検証ゲートの停止も戻すときは、`supervision.yaml` の `gate.settings.hold_enabled` を真。
   - 自己位置監視の自動復旧だけ止める: `LOCALIZATION_PROFILE=notify_only` (検知と通知は残る)。
   - プリセットを外す: `LOCALIZATION_PRESET=none` (AMCL と EKF が従来の params に戻る)。
   - 自己位置監視ごと外す: [従来の構成に戻す](#従来の構成に戻す)。
@@ -121,12 +131,14 @@ AMCL の位置の共分散を監視し、大きい状態が続いたら、`gnss_
   - 旋回や滑りやすい場所で、AMCL の追従が遅れないか (動きのノイズを下げると、オドメトリが大きくずれたときに追いつきにくい)。
   - 負荷: 自己位置監視のプロセスの CPU 使用率 (コンテナの中で `top -b -d 5 -n 12 -p $(pgrep -f localization_supervisor_node)`)。重ければ、`mg_localization_supervisor/config/supervision.yaml` から粒子の情報源 `amcl_particles` と、それを使う `amcl_split`・候補 `hypotheses` を外す (粒子は 1 つのメッセージが大きく、受け取るだけで負荷がかかる)。
 - 分かっている限界: 止まっているあいだにロボットを押して動かすと、AMCL と GNSS のブリッジは動くまで推定を出さないので、自己位置監視が気づくのは走り出してからになり、自動で戻れないことがある。動かしたら、手で初期化し直す。
-- 記録 (`params/record_topic_list.txt`) には、自己位置監視の入力 (AMCL・EKF・GNSS・オドメトリ・スキャン・地図・粒子) と、自己位置監視の状態とイベントが入る。カメラと IMU は入らないので、後で LiDAR を失った後の対策 ([構想](../../doc/ideas/localization_without_lidar.md)) を確かめるために、走行のうち一部は全トピックの記録 (例: `record_all_*`) で残す。
+- 記録 (`params/record_topic_list.txt`) には、自己位置監視の入力 (AMCL・EKF・GNSS・オドメトリ・スキャン・地図・粒子) と、自己位置監視の状態とイベントが入る。カメラと IMU は入らないので、後で LiDAR を失った後の対策 ([構想](../../doc/ideas/localization_without_lidar.md)) を確かめるために、走行のうち一部は全トピックの記録 (例: `record_all_*`) で残す。その記録にも、自己位置監視の入力 (`/amcl_pose_origin`・`/ekf_global_odom`・`/odom/gps`) が入っているかを確かめる (入っていないと、AMCL と EKF のどちらがずれたかを見分けられず、オフライン評価もできない)。
 - 本番の前に記録を取って評価し直す時間はない前提で、構成 `supervised` の仕組みは、それぞれ設定 1 つで切れるようにしてある。実機で困ったら、下の表の順に切る (どれも `mg_localization_supervisor/config/supervision.yaml` の値で、起動し直すと効く)。
 
   | 仕組み | 実機で見ること | 切り方 |
   | :--- | :--- | :--- |
-  | 走行制約 (誤差見込みと余裕距離から、狭い所で減速) | 狭くない所で減速が続かないか (`/localization/status` の `situation`・`speed_limit`) | 出力部 `speed_limit` を外す |
+  | 走りながらの補正と照合 (AMCL 検証ゲートが止めない) | 補正の直後に `cmd_vel` が急に変わらないか、照合で決まらないまま走る時間 (`localization.pose_reset` の `how=immediate`・`localization.undecided`) | `gate.settings.hold_enabled` を真 (止めて補正・照合する) |
+  | 走行制約 (誤差見込みと余裕距離から、狭い所で減速) | 今の構成では減速しない (プロファイル `continuous`)。戻したときは、狭くない所で減速が続かないか (`/localization/status` の `situation`・`speed_limit`) | 出力部 `speed_limit` を外す |
+  | GNSS のブリッジの間引き (止まっている間は出さず、移動量がオドメトリと食い違う測位を退ける) | 走っているのに GNSS が入らない時間 (`gnss.motion_rejected`・`gnss.motion_resumed`) | ブリッジの `publish_distance_source: gnss`、または `motion_tolerance_m` を負 ([nav_bridge.md](../../slam_gnss_2d/doc/nav_bridge.md#出す測位の間引き)) |
   | 検証要求 (計画用地図の障害物から抜けた後に、AMCL 検証ゲートの照合で確かめる) | 脱出の後に止まる時間 | AMCL 検証ゲートの `verify_min_interval_sec` を大きくする、または構成 `legacy` |
   | 拡大探索 (決まらずに止めた後に、続きの周りを全周で探す) | `localization.wide_search` の後の姿勢補正が正しいか | AMCL 検証ゲートの `wide_search_after_holds` を 0 |
   | GNSS の再採用待機 (精度が急に良くなった直後と、除外を解いた後) | GNSS が良いのに候補に入らない時間 (`localization.gnss_probation`・`gnss_released`) | AMCL 検証ゲートの `gnss_probation_sec` を 0、`gnss_hold_after_distrust` を偽 |
@@ -137,7 +149,8 @@ AMCL の位置の共分散を監視し、大きい状態が続いたら、`gnss_
 - 実機で最初に確かめること:
   - AMCL 検証ゲートの誤報: 故障のない区間で AMCL 検証ゲートが閉じる頻度と、そのうち照合が AMCL をそのまま確かめた割合 (`localization.gate_closed`・`localization.map_match`)。確かめる回が多ければ、遮断条件の閾値か比べる時間を広げる。
   - 照合の決着: 閉じるたびに決まらない (`why=ambiguous`) 回の割合と、照合の所要時間 (`duration_ms`)。
-  - GNSS との食い違いの判定: GNSS と整合させた地図で、正常な区間でも `amcl_gnss`・`ekf_gnss`・ AMCL 検証ゲートの `gate_amcl_gnss` が異常を出さないか。これらの閾値は、ずれの残る前の地図の正常な記録から決めたもので、誤報がなければ締められる。逆に、整合の悪い場所で「疑義」による減速 (走行制約の表の `suspect` の `heavy`) が開けた所まで続くなら、その升目を `normal` にする。
+  - GNSS との食い違いの判定: GNSS と整合させた地図で、正常な区間でも `amcl_gnss`・`ekf_gnss`・ AMCL 検証ゲートの `gate_amcl_gnss` が異常を出さないか。これらの閾値と、スキャン系の判定 (`submap_*`・`recover_scan`) の一致率の下限は、2026-11-28 の実機の記録の正常な区間とずれた区間の値から決めた。誤報がなければ締められる。
+  - 単独測位の引き: 単独測位の分散は申告より大きくしてある (`nav_bridge.yaml` の `single_scale`)。GNSS が弱い区間で、推定の向きが揺れるなら、AMCL と EKF のどちらの向きが揺れているかを記録 (`/amcl_pose`・`/ekf_global_odom`) で見分ける。
   - ホイールの速度: `/odom` の速度が 0 のまま姿勢だけ進む不具合が出ていないか (`tools/scripts/rosbag_summary.py`)。出ていれば、オドメトリの補正の `twist_source` を確かめる ([mg_drivers](../../mg_drivers/doc/wheel_odom_corrector.md))。
 - LiDAR を失ったときは、精度を追わず、走りを続けることを優先する (センサ構成 LiDAR なし)。自己位置はオドメトリと GNSS だけになり、GNSS が弱い区間や、精度を過大に申告したままずれる区間では数 m ずれうる。オペレータがずれを見て止める。
 
