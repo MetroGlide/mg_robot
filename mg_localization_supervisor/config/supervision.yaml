@@ -47,17 +47,18 @@ detectors:
   # 単独測位 (σ 約 1 m) でも、AMCL が数 m ずれれば食い違いとして検知できる。
   # max_score を低くして、GNSS の 1 回の外れ値 (この 2 つの判定が同時に反応する) だけでは確認に進まないようにする
   # (確認には、食い違いが 2 周期以上続く必要がある)
+  # threshold は、地図と整合させた GNSS でも、実機の正常な区間で 6 では 1 割近い周期が異常になった (12 で 0) ため 12
   amcl_gnss:
     type: pose_consistency
     sources: {a: amcl, b: gnss}
-    params: {threshold: 6.0, b_max_std_m: 2.0, extra_std_m: 0.3}
+    params: {threshold: 12.0, b_max_std_m: 2.0, extra_std_m: 0.3}
     allowance: 0.6
     max_score: 2.0
   # EKF と GNSS。EKF が引きずられた (汚れた) かを見る
   ekf_gnss:
     type: pose_consistency
     sources: {a: ekf, b: gnss}
-    params: {threshold: 6.0, b_max_std_m: 2.0, extra_std_m: 0.3}
+    params: {threshold: 12.0, b_max_std_m: 2.0, extra_std_m: 0.3}
     allowance: 0.6
     max_score: 2.0
   # AMCL と EKF の位置の差 [m]。復旧の収束の確認にも使う
@@ -95,12 +96,13 @@ detectors:
     params: {metric: trace_xy, threshold: 2.0}
     weight: 0.5
   # 直近の走行のスキャンを動きで局所地図にまとめ、地図に照合する (5 秒ごと)。1 枚のスキャンより広い範囲を見るので、
-  # GNSS が使えず、AMCL が誤った場所に収束して EKF も引きずられたときに効く。正しい姿勢での一致率 (この地図で
-  # 0.55 以上) より低い ratio_min と、正しい姿勢での利得 (0.4 弱まで) より高い gain_threshold にする
+  # GNSS が使えず、AMCL が誤った場所に収束して EKF も引きずられたときに効く。正しい姿勢での一致率より低い ratio_min と、
+  # 正しい姿勢での利得 (0.4 弱まで) より高い gain_threshold にする。実機の正常な区間の一致率は 0.17〜0.35 まで下がり
+  # (0.35 では 1 割の周期が異常)、ずれた区間では 0.04〜0.19 だったので、ratio_min は 0.2
   submap_ekf:
     type: submap_map
     sources: {pose: ekf, motion: odom, reference: map_scan}
-    params: {ratio_min: 0.35, baseline_min_samples: 5, gain_threshold: 0.5}
+    params: {ratio_min: 0.2, baseline_min_samples: 5, gain_threshold: 0.5}
     allowance: 0.8
   # AMCL と GNSS が食い違ったとき、どちらが悪いかの切り分けに使う。これが正常と判定できているあいだは、
   # AMCL は正しいと見なして、食い違いの疑義を GNSS だけにかける (地図と GNSS の位置合わせのずれなど)。
@@ -108,7 +110,7 @@ detectors:
   submap_amcl:
     type: submap_map
     sources: {pose: amcl, motion: odom, reference: map_scan}
-    params: {ratio_min: 0.35, baseline_min_samples: 5, gain_threshold: 0.5}
+    params: {ratio_min: 0.2, baseline_min_samples: 5, gain_threshold: 0.5}
     allowance: 0.8
     vouch: [amcl]
   # AMCL の粒子が、離れた姿勢の仮説に割れているか。割れても AMCL が正しい方を選ぶことが多いので、重み 0 で
@@ -385,18 +387,20 @@ gate:
       type: pose_jump
       sources: {pose: amcl, motion: odom}
       params: {threshold_m: 1.0, threshold_rad: 0.3}
-    # 直近の時間の窓での変化 (飛ばされた AMCL が少しずつ戻る・滑るのを見逃さない)
+    # 直近の時間の窓での変化 (飛ばされた AMCL が少しずつ戻る・滑るのを見逃さない)。実機の正常な区間の変化は 95% 点で
+    # 0.7 m まで出た (1.0 m では 3% の周期が異常) ので 1.5 m
     gate_amcl_window:
       type: pose_jump
       sources: {pose: amcl, motion: odom}
-      params: {threshold_m: 1.0, threshold_rad: 0.3, window_sec: 10.0}
+      params: {threshold_m: 1.5, threshold_rad: 0.3, window_sec: 10.0}
     # GNSS と離れたまま (動きの合意では気づけない、ゆっくりしたずれ)。精度の良い GNSS だけを使う。
     # 今の AMCL と今の GNSS を比べ、姿勢補正の前の標本を使わないので、姿勢補正の後の猶予の間も使う。
     # 自己位置監視が GNSS を疑っている間は使わない
+    # threshold は、実機の正常な区間で 1.5 m では 1.5% の周期が異常になった (2.0 m で 0) ため 2.0 m
     gate_amcl_gnss:
       type: pose_consistency
       sources: {a: amcl, b: gnss}
-      params: {metric: distance, threshold: 1.5, b_max_std_m: 0.5}
+      params: {metric: distance, threshold: 2.0, b_max_std_m: 0.5}
       close_after_sec: 3.0
       active_in_grace: true
 
