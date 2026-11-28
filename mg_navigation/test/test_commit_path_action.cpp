@@ -300,3 +300,66 @@ TEST_F(CommitPathActionTest, MarginAllowsDetourToNearGoal)
   EXPECT_EQ(tick(), BT::NodeStatus::SUCCESS);
   EXPECT_EQ(path(), makeDetourPath(5.0, 1.0));
 }
+
+namespace
+{
+
+// (0, 0) から、横の中継点 (5, lateral_y) を経て (10, 0) へ向かう経路
+nav_msgs::msg::Path makeSidePath(double lateral_y)
+{
+  nav_msgs::msg::Path path = makePath(10.0);
+  geometry_msgs::msg::PoseStamped via = path.poses.front();
+  via.pose.position.x = 5.0;
+  via.pose.position.y = lateral_y;
+  path.poses.insert(path.poses.begin() + 1, via);
+  return path;
+}
+
+const char * const kHoldTreeXml =
+  R"(
+  <root main_tree_to_execute="MainTree">
+    <BehaviorTree ID="MainTree">
+      <CommitPath candidate="{candidate_path}" goal="{goal}" path="{path}"
+                  switch_hold_time="0.3"/>
+    </BehaviorTree>
+  </root>)";
+
+}  // namespace
+
+TEST_F(CommitPathActionTest, AdoptsAnotherRouteAtOnceWithoutHoldTime)
+{
+  blackboard_->set("path", makeSidePath(0.0));
+  blackboard_->set("candidate_path", makeSidePath(2.0));
+  EXPECT_EQ(tick(), BT::NodeStatus::SUCCESS);
+  EXPECT_EQ(path(), makeSidePath(2.0));
+}
+
+TEST_F(CommitPathActionTest, HoldsAnotherRouteAndKeepsCurrentPath)
+{
+  blackboard_->set("path", makeSidePath(0.0));
+  blackboard_->set("candidate_path", makeSidePath(2.0));
+  auto tree = factory_.createTreeFromText(kHoldTreeXml, blackboard_);
+  EXPECT_TRUE(committedAfter(tree).empty());
+  EXPECT_EQ(path(), makeSidePath(0.0));
+}
+
+TEST_F(CommitPathActionTest, AdoptsAnotherRouteThatPersistsForTheHoldTime)
+{
+  blackboard_->set("path", makeSidePath(0.0));
+  blackboard_->set("candidate_path", makeSidePath(2.0));
+  auto tree = factory_.createTreeFromText(kHoldTreeXml, blackboard_);
+  EXPECT_EQ(tree.tickRoot(), BT::NodeStatus::SUCCESS);
+  EXPECT_EQ(path(), makeSidePath(0.0));
+  std::this_thread::sleep_for(std::chrono::milliseconds(400));
+  EXPECT_EQ(tree.tickRoot(), BT::NodeStatus::SUCCESS);
+  EXPECT_EQ(path(), makeSidePath(2.0));
+}
+
+TEST_F(CommitPathActionTest, HoldIsNotAppliedWhenTheCurrentPathIsForAnotherGoal)
+{
+  // ゴールが変わった直後 (今の経路は前のゴール向け) は、保留せずに採用する
+  blackboard_->set("path", makePath(5.0));
+  blackboard_->set("candidate_path", makeSidePath(2.0));
+  EXPECT_EQ(tick(kHoldTreeXml), BT::NodeStatus::SUCCESS);
+  EXPECT_EQ(path(), makeSidePath(2.0));
+}

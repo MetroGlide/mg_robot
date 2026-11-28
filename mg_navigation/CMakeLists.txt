@@ -131,7 +131,8 @@ add_library(mg_is_path_blocked_condition_bt_node SHARED
   src/bt_plugins/is_path_blocked_condition.cpp)
 add_library(mg_commit_path_action_bt_node SHARED
   src/bt_plugins/commit_path_action.cpp
-  src/bt_plugins/commit_path_reporter.cpp)
+  src/bt_plugins/commit_path_reporter.cpp
+  src/bt_plugins/path_switch_hold.cpp)
 add_library(mg_find_free_start_action_bt_node SHARED
   src/bt_plugins/find_free_start_action.cpp)
 add_library(mg_is_localization_healthy_condition_bt_node SHARED
@@ -197,6 +198,10 @@ if(BUILD_TESTING)
   ament_add_gtest(test_commit_path_action test/test_commit_path_action.cpp)
   target_link_libraries(test_commit_path_action mg_commit_path_action_bt_node)
   ament_target_dependencies(test_commit_path_action ${BT_PLUGIN_DEPENDENCIES})
+
+  ament_add_gtest(test_path_switch_hold test/test_path_switch_hold.cpp)
+  target_link_libraries(test_path_switch_hold mg_commit_path_action_bt_node)
+  ament_target_dependencies(test_path_switch_hold ${BT_PLUGIN_DEPENDENCIES})
 
   ament_add_gtest(test_find_free_start_action test/test_find_free_start_action.cpp)
   target_link_libraries(test_find_free_start_action mg_find_free_start_action_bt_node)

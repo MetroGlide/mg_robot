@@ -106,6 +106,18 @@ RPP (Humble 1.1.20 の `RegulatedPurePursuitController`) の衝突判定と同�
 - 基準の直線距離は、その時点の始点 (ロボットの位置) から測る。採用した遠回りの経路を進んでゴールから離れると、上限もそれに合わせて広がる。「一気に逆走へ切り替わる」経路は防ぐが、少しずつ延びる遠回りは防がない (ゴールごとに基準を固定すれば防げるが、状態を持つことになるので採っていない)
 - 通過点などで、新しいゴールへの最初の計画結果を棄却すると、追従する経路が空になって FAILURE を返す。RPP の待ちを挟まずにリカバリーへ入り、後退・首振りの段階を毎周期くり返す (到達できないゴールのときと同じ動き)
 - `max_detour_ratio` を 0 にすると判定しない
+切り替えの保留 (ヒステリシス): `switch_hold_time` が正のとき、候補と今の `path` がどちらも今のゴールへ届くなら、今と別のルートの候補にすぐは乗らない。真正面のコーンを左右どちらで避けるかが再計画のたびに入れ替わる振れと、横切る人の進む向きへ迂回し続ける追いかけを抑える。
+
+- 同じルートかは、候補の始点 (計画したときのロボットの位置) から `route_compare_distance` の範囲で、2 つの経路の横方向のずれの最大が `same_route_distance` 未満かで判定する (今の経路は、候補の始点に最も近い点から先を比べる)
+- すぐ採用する: 同じルートの候補 (ルートの中の更新)、今の経路の残り (ロボットからゴールまで) より `switch_shorter_margin` 以上短い候補、ロボットが今の経路から `max_path_deviation` より離れているとき (自己位置の飛び、経路からの逸脱)
+- 保留する: それ以外の別のルートの候補。今の `path` を保って SUCCESS を返し、配信もしない。保留した候補は、候補どうしが同じルートのまま `switch_hold_time` 以上出続けたら採用する。候補が出るたびにルートが変わる間 (横切る人を追う候補、人混み) は数え直すので採用しない
+- 判定の間隔が `switch_reset_gap` より空いたら (経路の近くが塞がって再計画のゲートが閉じた、リカバリーに入った、計画が失敗し続けた)、または別の `CommitPath` が今の `path` を入れ替えたら、保留を数え直す。`switch_reset_gap` は再計画の周期より長くする
+- 判定はロボットの姿勢やコストマップを使わず、経路の形 (長さと横方向のずれ) だけで行う。今の経路が塞がっているかは見ない。塞がっていても別のルートの候補は保留するので、近づけば RPP が止め、居座ればリカバリーが迂回の経路に乗る
+- 副作用: 遠くで見つけた静止物への迂回が最大 `switch_hold_time` 遅れる。その間に近づいて経路の近くが塞がる (`IsPathBlocked` のゲートが閉じる) と、走りながらの迂回ではなく、RPP の停止 → `failure_tolerance` の待ち → リカバリーで迂回、になる。近くでしか見えない低い物 (深度カメラだけが見る) で起きやすい。また、障害物が消えても、短縮が `switch_shorter_margin` 未満なら迂回の経路を保つ
+- 定期の再計画の `CommitPath` だけで使う。ゴールの更新とリカバリーの `CommitPath` では使わない (塞がった経路を保ってリカバリーが進まなくなる)。`mg_waypoint_navigation` のテストが、XML でそうなっていることを確かめる
+- 状態 (保留の始まりと、出続けている候補) はその `CommitPath` が持つ。`switch_hold_time` が 0 以下なら判定しない (従来どおり、ゴールへ届く候補はすぐ採用する)
+- ログ (bt_navigator): 保留を始めたとき INFO (`evt=nav.path_switch_held`。ずれ・候補の長さ・今の経路の残りの長さ)、終わったとき INFO (`evt=nav.path_switch_resolved`。`result` は終わり方、`held_sec` は保留した時間、`alternatives` は保留の間に出た互いに別のルートの候補の数)。`result` は `same_route` (今のルートの候補に戻った。横切った人が去ったなど)、`persisted` (出続けたので採用した)、`shorter`、`off_path`、`interrupted` (数え直した)。`switch_hold_time` の調整では、`same_route` で終わった保留の `held_sec` (待てば戻った時間) と、`persisted` の件数を見る
+
 - 採用した経路を `/navigation/committed_path` (`nav_msgs/Path`、transient local) に配信する。`candidate` を採用したときと、経路を空にしたときに配信し、今の経路を保つときは配信しない。planner_server の `/plan` は棄却した候補も含むので、経路の表示 (Web UI、RViz) とシーケンサの通過点の判定はこちらを使う。棄却した候補は RViz の `Plan Candidate` (既定は非表示) で `/plan` を見る
 - 判定のたびに `/navigation/path_candidate_check` (`mg_msgs/PathCandidateCheck`、`rejected`・経路の長さ・直線距離・上限) を配信する。シーケンサが「いまの活動」の `detour_rejected` に使う ([architecture](../../mg_waypoint_navigation/doc/architecture.md#いまの活動-activity))
 - ログ (bt_navigator): 棄却が始まったとき WARN (`evt=nav.detour_rejected`)、採用に戻ったとき INFO (`evt=nav.detour_accepted`)。変化のときだけ出す
@@ -119,3 +131,9 @@ RPP (Humble 1.1.20 の `RegulatedPurePursuitController`) の衝突判定と同�
 | `goal_tolerance` | `0.6` | 経路の終点とゴールの距離がこれ以内なら、そのゴールへの経路とみなす [m] |
 | `max_detour_ratio` | `2.0` | 直線距離に掛ける倍率。0 以下で遠回りの判定をしない |
 | `max_detour_margin` | `10.0` | 上限に足す余裕 [m]。近いゴールへの通常の迂回を棄却しないため |
+| `switch_hold_time` | `0.0` | 別のルートの候補を、出続けるまで採用しない時間 [s]。0 以下で切り替えの保留をしない |
+| `same_route_distance` | `0.4` | 横方向のずれがこれ未満なら同じルートとみなす [m] |
+| `route_compare_distance` | `5.0` | ルートを比べる、始点からの経路の長さ [m] |
+| `switch_shorter_margin` | `0.5` | 今の経路の残りよりこれ以上短い別のルートは、保留せずに採用する [m] |
+| `max_path_deviation` | `0.5` | ロボットが今の経路からこれより離れていれば、保留せずに採用する [m] |
+| `switch_reset_gap` | `2.5` | 判定の間隔がこれより空いたら保留を数え直す [s] |

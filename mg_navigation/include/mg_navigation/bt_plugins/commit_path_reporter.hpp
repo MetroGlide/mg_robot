@@ -5,6 +5,7 @@
 #include "behaviortree_cpp_v3/blackboard.h"
 #include "mg_msgs/msg/path_candidate_check.hpp"
 #include "mg_navigation/bt_plugins/path_clearance.hpp"
+#include "mg_navigation/bt_plugins/path_switch_hold.hpp"
 #include "nav_msgs/msg/path.hpp"
 #include "rclcpp/rclcpp.hpp"
 
@@ -34,6 +35,9 @@ public:
 
   // 遠回りの判定を配信し、棄却の始まりと解消をイベントログに出す
   void reportDetour(const DetourCheck & detour);
+
+  // 経路の切り替えの保留の始まりと終わりをイベントログに出す
+  void reportSwitchHold(const PathSwitchDecision & decision);
 
   // 採用した経路を配信する。空の経路は「追従する経路がない」を表す
   void publishCommittedPath(const nav_msgs::msg::Path & path);
