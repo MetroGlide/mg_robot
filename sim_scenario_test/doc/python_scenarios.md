@@ -44,7 +44,9 @@ docker compose run --rm -e SCENARIO_SIM=1 -e PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 sc
 
 - ROS 環境を source すると `launch_testing` の pytest プラグインが pytest 9 と衝突するため、
   `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1` でプラグインの自動読み込みを止めます。
-- 環境変数 `SCENARIO_SIM` を見てスキップする (`pytest.mark.skipif`) ようにしておくと、`make test` に混ざっても実行されません。
+- `make test` (develop コンテナ) にはシミュレータ側の依存 (`nav2_simple_commander` など) がなく、import の段階で失敗します。
+  環境変数 `SCENARIO_SIM` がないときは集めないようにします (例: `mg_scenario_test/conftest.py` の `collect_ignore`)。
+  あわせて `SCENARIO_SIM` を見てスキップする (`pytest.mark.skipif`) と、依存のある環境で誤って実行しません。
 - 1 本ごとに新しくスタックを起動するので、1 本あたり 1 分前後以上かかります。
 
 ## エンジンを直接使う

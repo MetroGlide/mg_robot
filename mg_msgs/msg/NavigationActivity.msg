@@ -15,6 +15,9 @@ int32 index
 int32 total
 # code ごとの残り。走行中は残り距離 [m]、出発待ちと待機は残り秒数。該当しなければ -1
 float32 remaining
+# 走行中のゴールのナビゲーションモード (normal / queue_wait / default)。
+# シーケンサのゴール (ウェイポイント・手動) を走行していないとき、シーケンサを通らないゴールでは空
+string navigation_mode
 
 # 状態ランプの意味 (code ごとに mg_waypoint_navigation/config/activity_lamps.yaml で決める)。
 # 色・点滅の見た目は使う側 (Web UI・MMI) が決める。健全性は /diagnostics_agg が表す
@@ -42,6 +45,7 @@ string OBSTACLE_SLOWDOWN="obstacle_slowdown"
 string OBSTACLE_STOP="obstacle_stop"
 string SENSOR_TIMEOUT_STOP="sensor_timeout_stop"
 string RECOVERY="recovery"
+string PATH_BLOCKED_WAIT="path_blocked_wait"
 string DETOUR_REJECTED="detour_rejected"
 string NO_PROGRESS="no_progress"
 string ACTION="action"
@@ -52,6 +56,7 @@ string LOCALIZATION_HOLD="localization_hold"
 string WATCHDOG_PAUSE="watchdog_pause"
 string LOCALIZATION_RECOVERING_DRIVE="localization_recovering_drive"
 string LOCALIZATION_SLOWDOWN="localization_slowdown"
+string LOCALIZATION_SUSPECT_DRIVE="localization_suspect_drive"
 string NO_LIDAR_DRIVE="no_lidar_drive"
 string LOCALIZATION_UNKNOWN="localization_unknown"
 string GOAL_REACHED="goal_reached"

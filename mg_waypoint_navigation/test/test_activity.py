@@ -13,6 +13,7 @@ from mg_waypoint_navigation.waypoint_sequencer.activity import (
     LocalizationInput,
     compose_activity,
 )
+from mg_waypoint_navigation.waypoint_sequencer.bt_progress import RecoveryProgress, StageResult
 from mg_waypoint_navigation.waypoint_sequencer.states import SequencerState
 
 STALL_WARN_SEC = 30.0
@@ -362,10 +363,54 @@ class TestLocalization:
             localization_expected=True)
         assert result.code == act.LOCALIZATION_SLOWDOWN
 
-    def test_suspect_without_slowdown_is_navigating(self):
+    def test_suspect_without_slowdown(self):
         result = compose(
-            localization=localization(state=1, situation='suspect'), localization_expected=True)
-        assert result.code == act.NAVIGATING
+            localization=localization(state=1, situation='suspect', anomalies=('amcl_gnss',)),
+            localization_expected=True)
+        assert result.code == act.LOCALIZATION_SUSPECT_DRIVE
+        assert result.detail == 'SUSPECT, suspect, 異常: amcl_gnss'
+        assert result.remaining == pytest.approx(12.3)
+
+    def test_slowdown_takes_priority_over_suspect(self):
+        result = compose(
+            localization=localization(state=1, speed_limit=0.4), localization_expected=True)
+        assert result.code == act.LOCALIZATION_SLOWDOWN
+
+    def test_suspect_takes_priority_over_no_lidar(self):
+        result = compose(
+            localization=localization(state=1, sensor_set='no_lidar'), localization_expected=True)
+        assert result.code == act.LOCALIZATION_SUSPECT_DRIVE
+
+    def test_slowdown_detail_shows_cause(self):
+        result = compose(
+            localization=localization(
+                state=1, situation='suspect', speed_limit=0.4, anomalies=('amcl_gnss', 'jump'),
+                possible_error_m=0.42, clearance_m=0.3, blame='amcl', last_event='suspect: jump'),
+            localization_expected=True)
+        # 直近の出来事は、走行中の補足には並べない (一時停止の理由にだけ使う)
+        assert result.detail == (
+            'SUSPECT, suspect, 異常: amcl_gnss/jump, 上限 0.40 m/s, '
+            '誤差見込み 0.42 m / 余裕 0.30 m, amcl')
+
+    def test_error_without_clearance(self):
+        result = compose(
+            localization=localization(speed_limit=0.4, possible_error_m=0.5, clearance_m=-1.0),
+            localization_expected=True)
+        assert result.detail == 'NORMAL, 上限 0.40 m/s, 誤差見込み 0.50 m'
+
+    def test_hold_detail_shows_reason(self):
+        result = compose(
+            state=SequencerState.SUSPENDED, pause_requesters=('localization',),
+            localization=localization(state=1, situation='undecided', anomalies=('amcl_gnss',),
+                                      last_event='hold'),
+            localization_expected=True)
+        assert result.code == act.LOCALIZATION_HOLD
+        assert result.detail == 'localization ・ SUSPECT, undecided, 異常: amcl_gnss, 直近: hold'
+
+    def test_hold_detail_without_status(self):
+        result = compose(state=SequencerState.SUSPENDED, pause_requesters=('localization',),
+                         localization=None, localization_expected=True)
+        assert result.detail == 'localization'
 
     def test_unknown_only_when_expected(self):
         assert compose(localization=None, localization_expected=True).code == \
@@ -408,6 +453,96 @@ class TestLocalization:
         assert (external.code, external.remaining) == (act.LOCALIZATION_SLOWDOWN, -1.0)
 
 
+class TestNavigationMode:
+    def test_attached_while_driving_own_goal(self):
+        assert compose(navigation_mode='queue_wait').navigation_mode == 'queue_wait'
+        manual = compose(state=SequencerState.IDLE, manual_goal_active=True,
+                         navigation_mode='default')
+        assert manual.navigation_mode == 'default'
+
+    def test_attached_to_driving_activities(self):
+        result = compose(navigation_mode='queue_wait',
+                         running_recovery_nodes=frozenset({'ClearLocalCostmapAndWait'}))
+        assert (result.code, result.navigation_mode) == (act.RECOVERY, 'queue_wait')
+
+    def test_empty_when_not_driving_or_external(self):
+        for overrides in ({'state': SequencerState.ON_ARRIVING},
+                          {'state': SequencerState.IDLE},
+                          {'state': SequencerState.IDLE, 'external_goal_active': True}):
+            assert compose(navigation_mode='queue_wait', **overrides).navigation_mode == ''
+
+    def test_empty_before_any_goal(self):
+        assert compose().navigation_mode == ''
+
+
+class TestPathBlocked:
+    def test_path_blocked_wait(self):
+        result = compose(path_blocked=True)
+        assert result.code == act.PATH_BLOCKED_WAIT
+        assert (result.index, result.total, result.remaining) == (3, 10, -1.0)
+
+    def test_stop_recovery_and_no_progress_take_priority(self):
+        assert compose(path_blocked=True, collision=CollisionInput(
+            act.COLLISION_STOP, 'p')).code == act.OBSTACLE_STOP
+        assert compose(path_blocked=True, running_recovery_nodes=frozenset(
+            {'Replan'})).code == act.RECOVERY
+        assert compose(path_blocked=True, stalled_sec=STALL_WARN_SEC).code == act.NO_PROGRESS
+
+    def test_takes_priority_over_localization_and_slowdown(self):
+        result = compose(
+            path_blocked=True, localization=localization(state=3, speed_limit=0.3),
+            localization_expected=True,
+            collision=CollisionInput(act.COLLISION_SLOWDOWN, 's'))
+        assert result.code == act.PATH_BLOCKED_WAIT
+
+    def test_not_shown_when_not_driving(self):
+        assert compose(state=SequencerState.IDLE, path_blocked=True).code == act.IDLE
+
+
+def progress(round_=1, step=1, stage='Replan', finished=()):
+    return RecoveryProgress(round_, step, stage, tuple(finished))
+
+
+class TestRecoveryProgress:
+    def test_detail_shows_round_step_and_results(self):
+        result = compose(
+            running_recovery_nodes=frozenset({'BackUpAndReplan', 'BackUp'}),
+            recovery_progress=progress(2, 4, 'BackUpAndReplan', (
+                StageResult('EscapeKeepout', '対象外 (進入禁止の領域の外)'),
+                StageResult('Replan', '計画失敗'),
+                StageResult('ClearAndReplan', '引き直した経路も塞がっている'))))
+        assert result.code == act.RECOVERY
+        assert result.text == 'リカバリー: 後退'
+        assert result.detail == (
+            '2 回目 ・ この回の 4 段目 ・ これまで: 進入禁止の領域から脱出=対象外 (進入禁止の領域の外), '
+            '経路を引き直し=計画失敗, 障害物の記録を消して引き直し=引き直した経路も塞がっている')
+        assert result.variant == '2:4'
+
+    def test_first_step_has_no_results(self):
+        result = compose(running_recovery_nodes=frozenset({'Replan'}),
+                         recovery_progress=progress())
+        assert result.detail == '1 回目 ・ この回の 1 段目'
+
+    def test_without_progress(self):
+        result = compose(running_recovery_nodes=frozenset({'Replan'}))
+        assert (result.detail, result.variant) == ('', '')
+
+    def test_step_changes_can_be_disabled(self):
+        settings = ActivitySettings(stall_warn_sec=STALL_WARN_SEC, recovery_step_changes=False)
+        inputs = make_inputs(running_recovery_nodes=frozenset({'Replan'}),
+                             recovery_progress=progress(1, 2))
+        result = compose_activity(inputs, settings)
+        assert result.variant == ''
+        assert result.detail == '1 回目 ・ この回の 2 段目'
+
+    def test_detour_rejected_keeps_its_detail(self):
+        result = compose(running_recovery_nodes=frozenset({'Replan'}),
+                         recovery_progress=progress(),
+                         rejected_detour=act.DetourInput(152.0, 45.0))
+        assert result.code == act.DETOUR_REJECTED
+        assert result.detail == '経路 152 m / 上限 45 m'
+
+
 class TestPriorityTable:
     def test_rules_and_priority_match(self):
         assert set(act.PRIORITY) == set(act.RULES)
@@ -431,6 +566,9 @@ class TestPriorityTable:
                 collision=CollisionInput(act.COLLISION_STOP, 'source_timeout:scan')),
             act.OBSTACLE_STOP: dict(collision=CollisionInput(act.COLLISION_STOP, 'p')),
             act.NO_PROGRESS: dict(stalled_sec=STALL_WARN_SEC),
+            act.PATH_BLOCKED_WAIT: dict(path_blocked=True),
+            act.LOCALIZATION_SUSPECT_DRIVE: dict(
+                localization=localization(state=1), localization_expected=True),
             act.LOCALIZATION_RECOVERING_DRIVE: dict(
                 localization=localization(state=2), localization_expected=True),
             act.LOCALIZATION_SLOWDOWN: dict(
@@ -525,6 +663,17 @@ class TestActivityDebouncer:
         # 走行に戻るときは判定にかける
         assert debouncer.update(activity(act.NAVIGATING), 11.0)[0].code == act.ACTION
         assert debouncer.update(activity(act.NAVIGATING), 12.0)[0].code == act.NAVIGATING
+
+    def test_variant_change_is_a_change(self):
+        debouncer = ActivityDebouncer(1.0)
+        debouncer.update(Activity(act.RECOVERY, 't', variant='1:1'), 10.0)
+        published, _, change = debouncer.update(Activity(act.RECOVERY, 't', variant='1:2'), 10.5)
+        assert (published.variant, change) == ('1:1', None)
+        published, elapsed, change = debouncer.update(
+            Activity(act.RECOVERY, 't', variant='1:2'), 11.5)
+        assert (published.variant, elapsed) == ('1:2', pytest.approx(1.0))
+        assert (change.from_code, change.activity.code) == (act.RECOVERY, act.RECOVERY)
+        assert change.from_sec == pytest.approx(0.5)
 
     def test_immediate_codes_are_stopped_states(self):
         assert act.IMMEDIATE_CODES <= set(act.PRIORITY)

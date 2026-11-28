@@ -219,6 +219,11 @@ class WaypointSequencerFSM:
         """シーケンサが送った Nav2 ゴールが、結果が返るまでの間にあるか。"""
         return self._navigator.has_live_goal
 
+    @property
+    def driving_navigation_mode(self) -> str:
+        """直近に送ったゴール (ウェイポイント・手動) のナビゲーションモード。まだ送っていなければ空。"""
+        return self._navigator.navigation_mode
+
     def navigation_progress(self) -> Optional[ProgressStatus]:
         """Nav2 のゴールを走行中なら、位置が進んでいない時間とリカバリー回数。"""
         return self._navigator.progress_status()

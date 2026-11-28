@@ -138,6 +138,9 @@ class WaypointSequencerNode(Node):
                 "activity_localization_requesters", ["localization"]).value),
             watchdog_requesters=frozenset(self.declare_parameter(
                 "activity_watchdog_requesters", ["driver_watchdog"]).value),
+            # リカバリーの段階が変わるたびに活動の変化 (履歴とイベント) にするか。false なら code の変化だけ
+            recovery_step_changes=self.declare_parameter(
+                "activity_recovery_step_changes", True).value,
         )
 
     # ------------------------------------------------------------------
@@ -367,6 +370,7 @@ class WaypointSequencerNode(Node):
                    or external_goal_active)
         if not driving:
             sources.clear_navigation_state()
+        sources.set_goal((fsm.current_index, fsm.manual_goal_active, external_goal_active))
         progress = fsm.navigation_progress()
         inputs = ActivityInputs(
             state=state,
@@ -381,6 +385,9 @@ class WaypointSequencerNode(Node):
             external_goal_active=external_goal_active,
             collision=sources.collision,
             running_recovery_nodes=sources.recovery_nodes,
+            recovery_progress=sources.recovery_progress,
+            path_blocked=sources.path_blocked,
+            navigation_mode=fsm.driving_navigation_mode,
             stalled_sec=0.0 if progress is None else progress.stalled_sec,
             rejected_detour=sources.rejected_detour,
             trigger_acceptable=fsm.trigger_acceptable,
@@ -398,6 +405,7 @@ class WaypointSequencerNode(Node):
                 lamp_response=lamp.response, lamp_motion=lamp.motion,
                 index=changed.index if changed.index >= 0 else None,
                 total=changed.total if changed.total > 0 else None,
+                navigation_mode=changed.navigation_mode or None,
                 from_sec=round(change.from_sec, 1), since_sec=round(change.since_sec, 1))
 
         msg = NavigationActivity()
@@ -409,6 +417,7 @@ class WaypointSequencerNode(Node):
         msg.index = activity.index
         msg.total = activity.total
         msg.remaining = activity.remaining
+        msg.navigation_mode = activity.navigation_mode
         msg.lamp_response = lamp.response
         msg.lamp_motion = lamp.motion
         self._activity_pub.publish(msg)

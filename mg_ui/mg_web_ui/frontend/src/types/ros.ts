@@ -230,6 +230,8 @@ export interface NavigationActivity {
   total: number
   /** 走行中は残り距離 [m]、出発待ちは残り秒数。該当しなければ -1 */
   remaining: number
+  /** 走行中のゴールのナビゲーションモード (normal / queue_wait / default)。シーケンサのゴールを走行していなければ空 */
+  navigation_mode: string
   /** 状態ランプの意味: 人がどうすればよいか・動いているか (ロボット側の activity_lamps.yaml で決まる) */
   lamp_response: string
   lamp_motion: string
@@ -259,6 +261,7 @@ export const ACTIVITY_CODE = {
   OBSTACLE_STOP: 'obstacle_stop',
   SENSOR_TIMEOUT_STOP: 'sensor_timeout_stop',
   RECOVERY: 'recovery',
+  PATH_BLOCKED_WAIT: 'path_blocked_wait',
   DETOUR_REJECTED: 'detour_rejected',
   NO_PROGRESS: 'no_progress',
   ACTION: 'action',
@@ -269,6 +272,7 @@ export const ACTIVITY_CODE = {
   WATCHDOG_PAUSE: 'watchdog_pause',
   LOCALIZATION_RECOVERING_DRIVE: 'localization_recovering_drive',
   LOCALIZATION_SLOWDOWN: 'localization_slowdown',
+  LOCALIZATION_SUSPECT_DRIVE: 'localization_suspect_drive',
   NO_LIDAR_DRIVE: 'no_lidar_drive',
   LOCALIZATION_UNKNOWN: 'localization_unknown',
   GOAL_REACHED: 'goal_reached',

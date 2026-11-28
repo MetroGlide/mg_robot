@@ -73,6 +73,8 @@ class WaypointNavigator:
         self._result_callback: Optional[Callable[[
             NavigationResult], None]] = None
         self._waypoint: Optional[Waypoint] = None
+        # 直近に送ったゴールのナビゲーションモード (normal / queue_wait / default)。まだ送っていなければ空
+        self._navigation_mode: str = ""
         self._through_tolerance: Optional[float] = None
         self._send_time_ns: int = 0
         self._distance_remaining: float = 0.0
@@ -121,6 +123,12 @@ class WaypointNavigator:
         with self._lock:
             return self._live_state != _LiveState.NONE
 
+    @property
+    def navigation_mode(self) -> str:
+        """直近に送ったゴールのナビゲーションモード。まだ送っていなければ空。"""
+        with self._lock:
+            return self._navigation_mode
+
     def progress_status(self) -> Optional[ProgressStatus]:
         """論理ゴールの走行中なら、位置が進んでいない時間とリカバリー回数。走行中でなければ None。"""
         with self._lock:
@@ -144,6 +152,7 @@ class WaypointNavigator:
             self._active = True
             self._result_callback = result_callback
             self._waypoint = waypoint
+            self._navigation_mode = navigation_mode
             self._through_tolerance = (
                 waypoint.navigation.through_tolerance
                 if waypoint.navigation.is_through_point

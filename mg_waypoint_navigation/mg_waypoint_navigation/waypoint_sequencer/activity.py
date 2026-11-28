@@ -11,9 +11,10 @@
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Callable, Dict, FrozenSet, Optional, Tuple
+from dataclasses import dataclass, replace
+from typing import Callable, Dict, FrozenSet, List, Optional, Tuple
 
+from mg_waypoint_navigation.waypoint_sequencer.bt_progress import RecoveryProgress
 from mg_waypoint_navigation.waypoint_sequencer.states import SequencerState
 
 # code
@@ -26,6 +27,7 @@ OBSTACLE_SLOWDOWN = 'obstacle_slowdown'
 OBSTACLE_STOP = 'obstacle_stop'
 SENSOR_TIMEOUT_STOP = 'sensor_timeout_stop'
 RECOVERY = 'recovery'
+PATH_BLOCKED_WAIT = 'path_blocked_wait'
 DETOUR_REJECTED = 'detour_rejected'
 NO_PROGRESS = 'no_progress'
 ACTION = 'action'
@@ -36,6 +38,7 @@ LOCALIZATION_HOLD = 'localization_hold'
 WATCHDOG_PAUSE = 'watchdog_pause'
 LOCALIZATION_RECOVERING_DRIVE = 'localization_recovering_drive'
 LOCALIZATION_SLOWDOWN = 'localization_slowdown'
+LOCALIZATION_SUSPECT_DRIVE = 'localization_suspect_drive'
 NO_LIDAR_DRIVE = 'no_lidar_drive'
 LOCALIZATION_UNKNOWN = 'localization_unknown'
 GOAL_REACHED = 'goal_reached'
@@ -54,6 +57,7 @@ SOURCE_TIMEOUT_PREFIX = 'source_timeout:'
 # localization_supervisor_msgs/msg/LocalizationStatus の state
 LOCALIZATION_STATE_NAMES: Dict[int, str] = {
     0: 'NORMAL', 1: 'SUSPECT', 2: 'ISOLATED', 3: 'RECOVERING', 4: 'DEGRADED'}
+LOCALIZATION_SUSPECT = 1
 # 情報源を除外した・推定器を初期化し直した・復旧できていない (止めずに走っているときに出す)
 LOCALIZATION_RECOVERING_STATES = frozenset((2, 3, 4))
 # LocalizationStatus.sensor_set の LiDAR なしの組
@@ -78,6 +82,7 @@ RECOVERY_TEXTS: Tuple[Tuple[str, str], ...] = (
     ('Wait', 'リカバリー: 待機'),
 )
 RECOVERY_NODE_NAMES: FrozenSet[str] = frozenset(name for name, _ in RECOVERY_TEXTS)
+_RECOVERY_TEXT_PREFIX = 'リカバリー: '
 
 # 到着後アクションの type と文言
 ACTION_TEXTS: Dict[str, str] = {
@@ -109,6 +114,13 @@ class LocalizationInput:
     speed_limit: float = 0.0
     sensor_set: str = ''
     blame: str = ''
+    # 直近に起きたこと (例: "suspect: amcl_jump")
+    last_event: str = ''
+    # 異常と判定した検査の名前
+    anomalies: Tuple[str, ...] = ()
+    # 誤差の見込みと、footprint から計画用地図の通れない所までの距離 [m]。分からなければ負
+    possible_error_m: float = -1.0
+    clearance_m: float = -1.0
 
 
 @dataclass(frozen=True)
@@ -128,6 +140,11 @@ class ActivityInputs:
     stalled_sec: float
     rejected_detour: Optional[DetourInput] = None
     trigger_acceptable: bool = False
+    # リカバリーの回の進み具合 (回の外では None) と、定期の再計画で経路が塞がっていると見たか
+    recovery_progress: Optional[RecoveryProgress] = None
+    path_blocked: bool = False
+    # シーケンサが直近に送ったゴール (ウェイポイント・手動) のナビゲーションモード。送っていなければ空
+    navigation_mode: str = ''
     # 自己位置監視の状態。使わない設定なら localization_expected が False。
     # 使う設定で None なら、届いていない (古い) とみなす
     localization: Optional[LocalizationInput] = None
@@ -140,6 +157,8 @@ class ActivitySettings:
     # 一時停止の要求元のうち、自己位置監視とセンサの見張りのもの (送る側の requester_id と合わせる)
     localization_requesters: FrozenSet[str] = frozenset(('localization',))
     watchdog_requesters: FrozenSet[str] = frozenset(('driver_watchdog',))
+    # リカバリーの段階が変わったら、code が同じでも活動の変化として扱う
+    recovery_step_changes: bool = True
 
 
 @dataclass(frozen=True)
@@ -150,12 +169,18 @@ class Activity:
     index: int = -1
     total: int = -1
     remaining: float = -1.0
+    # 同じ code の中の区別 (変化の判定だけに使い、配信しない)。リカバリーの回と段階
+    variant: str = ''
+    # 走行中のゴールのナビゲーションモード (normal / queue_wait / default)。
+    # シーケンサのゴールを走行していない・シーケンサを通らないゴール (BT が分からない) では空
+    navigation_mode: str = ''
 
 
 @dataclass(frozen=True)
 class Facts:
     """判定に使う事実。入力から 1 回だけ作り、規則はこれだけを見る。"""
     inputs: ActivityInputs
+    settings: ActivitySettings
     # 一時停止の要求で止まっている (SUSPENDED、または IDLE で要求が出ていて走り出せない)
     suspended: bool
     # シーケンサのゴール (地点・手動) の走行と、シーケンサを通らないゴールの走行
@@ -193,6 +218,7 @@ def derive_facts(inputs: ActivityInputs, settings: ActivitySettings) -> Facts:
     no_waypoint = inputs.manual_goal_active or external_drive
     return Facts(
         inputs=inputs,
+        settings=settings,
         suspended=(state == SequencerState.SUSPENDED or (
             state == SequencerState.IDLE and bool(requesters) and not (own_drive or external_drive))),
         own_drive=own_drive,
@@ -245,18 +271,40 @@ def _localization(f: Facts) -> Optional[LocalizationInput]:
     return f.inputs.localization
 
 
+def _localization_parts(loc: LocalizationInput, with_event: bool) -> List[str]:
+    parts = [LOCALIZATION_STATE_NAMES.get(loc.state, str(loc.state))]
+    if loc.situation:
+        parts.append(loc.situation)
+    if loc.anomalies:
+        parts.append('異常: ' + '/'.join(loc.anomalies))
+    if loc.speed_limit > 0.0:
+        parts.append(f'上限 {loc.speed_limit:.2f} m/s')
+    if loc.possible_error_m >= 0.0 and loc.clearance_m >= 0.0:
+        parts.append(f'誤差見込み {loc.possible_error_m:.2f} m / 余裕 {loc.clearance_m:.2f} m')
+    elif loc.possible_error_m >= 0.0:
+        parts.append(f'誤差見込み {loc.possible_error_m:.2f} m')
+    if loc.blame:
+        parts.append(loc.blame)
+    if with_event and loc.last_event:
+        parts.append(f'直近: {loc.last_event}')
+    return parts
+
+
 def _localization_detail(f: Facts) -> str:
     loc = f.inputs.localization
     if loc is None:
         return ''
-    parts = [LOCALIZATION_STATE_NAMES.get(loc.state, str(loc.state))]
-    if loc.situation:
-        parts.append(loc.situation)
-    if loc.speed_limit > 0.0:
-        parts.append(f'上限 {loc.speed_limit:.2f} m/s')
-    if loc.blame:
-        parts.append(loc.blame)
-    return ', '.join(parts)
+    return ', '.join(_localization_parts(loc, with_event=False))
+
+
+def _build_localization_hold(f: Facts) -> Activity:
+    """自己位置監視が止めている。要求元に、止めている理由 (自己位置監視の状態と直近の出来事) を添える。"""
+    detail = ', '.join(f.inputs.pause_requesters)
+    loc = f.inputs.localization
+    if loc is not None:
+        detail += ' ・ ' + ', '.join(_localization_parts(loc, with_event=True))
+    return Activity(LOCALIZATION_HOLD, '自己位置の確認のため停止中', detail=detail,
+                    **_sequence_position(f))
 
 
 def _detour_detail(f: Facts) -> str:
@@ -268,8 +316,30 @@ def _collision_name(f: Facts) -> str:
     return f.inputs.collision.polygon_name
 
 
+def _stage_label(stage: str) -> str:
+    """段階の短い名前 (リカバリーの文言から前置きを除いたもの)。"""
+    for name, text in RECOVERY_TEXTS:
+        if name == stage:
+            return text.removeprefix(_RECOVERY_TEXT_PREFIX)
+    return stage
+
+
+def _recovery_detail(progress: RecoveryProgress) -> str:
+    parts = [f'{progress.round} 回目', f'この回の {progress.step} 段目']
+    if progress.finished:
+        parts.append('これまで: ' + ', '.join(
+            f'{_stage_label(r.stage)}={r.result}' for r in progress.finished))
+    return ' ・ '.join(parts)
+
+
 def _build_recovery(f: Facts) -> Activity:
-    return Activity(RECOVERY, f.recovery_text, index=f.index, total=f.total)
+    progress = f.inputs.recovery_progress
+    if progress is None:
+        return Activity(RECOVERY, f.recovery_text, index=f.index, total=f.total)
+    variant = (f'{progress.round}:{progress.step}'
+               if f.settings.recovery_step_changes else '')
+    return Activity(RECOVERY, f.recovery_text, detail=_recovery_detail(progress),
+                    index=f.index, total=f.total, variant=variant)
 
 
 def _build_action(f: Facts) -> Activity:
@@ -286,8 +356,7 @@ def _build_navigating(f: Facts) -> Activity:
 RULES: Dict[str, Rule] = {
     # 一時停止 (要求元で分ける。detail には全部の要求元を並べる)
     LOCALIZATION_HOLD: Rule(
-        lambda f: f.suspended and f.localization_requested_pause,
-        _paused(LOCALIZATION_HOLD, '自己位置の確認のため停止中')),
+        lambda f: f.suspended and f.localization_requested_pause, _build_localization_hold),
     WATCHDOG_PAUSE: Rule(
         lambda f: f.suspended and f.watchdog_requested_pause,
         _paused(WATCHDOG_PAUSE, 'センサ監視による一時停止中')),
@@ -315,6 +384,10 @@ RULES: Dict[str, Rule] = {
         _driving(OBSTACLE_STOP, '障害物で停止中', _collision_name)),
     NO_PROGRESS: Rule(
         lambda f: f.driving and f.stalled, _driving(NO_PROGRESS, '進めていません')),
+    # 定期の再計画が経路の塞がりを見て止めている間 (RPP が障害物の手前で待っている)
+    PATH_BLOCKED_WAIT: Rule(
+        lambda f: f.driving and f.inputs.path_blocked,
+        _driving(PATH_BLOCKED_WAIT, '経路が塞がっていて待機中')),
     LOCALIZATION_RECOVERING_DRIVE: Rule(
         lambda f: (f.driving and _localization(f) is not None
                    and _localization(f).state in LOCALIZATION_RECOVERING_STATES),
@@ -323,6 +396,12 @@ RULES: Dict[str, Rule] = {
     LOCALIZATION_SLOWDOWN: Rule(
         lambda f: f.driving and _localization(f) is not None and _localization(f).speed_limit > 0.0,
         _driving(LOCALIZATION_SLOWDOWN, '自己位置の不確かさで減速中',
+                 _localization_detail, with_remaining=True)),
+    # 速度の上限がないまま、自己位置のずれの疑いを確かめている
+    LOCALIZATION_SUSPECT_DRIVE: Rule(
+        lambda f: (f.driving and _localization(f) is not None
+                   and _localization(f).state == LOCALIZATION_SUSPECT),
+        _driving(LOCALIZATION_SUSPECT_DRIVE, '自己位置のずれを確認しながら走行中',
                  _localization_detail, with_remaining=True)),
     NO_LIDAR_DRIVE: Rule(
         lambda f: (f.driving and _localization(f) is not None
@@ -370,8 +449,10 @@ PRIORITY: Tuple[str, ...] = (
     SENSOR_TIMEOUT_STOP,
     OBSTACLE_STOP,
     NO_PROGRESS,
+    PATH_BLOCKED_WAIT,
     LOCALIZATION_RECOVERING_DRIVE,
     LOCALIZATION_SLOWDOWN,
+    LOCALIZATION_SUSPECT_DRIVE,
     NO_LIDAR_DRIVE,
     LOCALIZATION_UNKNOWN,
     OBSTACLE_SLOWDOWN,
@@ -401,12 +482,15 @@ validate_priority()
 
 
 def compose_activity(inputs: ActivityInputs, settings: ActivitySettings) -> Activity:
-    """入力から「いまの活動」を 1 つ決める。"""
+    """入力から「いまの活動」を 1 つ決める。走行モードは、シーケンサのゴールの走行中だけ付ける。"""
     facts = derive_facts(inputs, settings)
     for code in PRIORITY:
         rule = RULES[code]
         if rule.applies(facts):
-            return rule.build(facts)
+            activity = rule.build(facts)
+            if facts.own_drive and inputs.navigation_mode:
+                activity = replace(activity, navigation_mode=inputs.navigation_mode)
+            return activity
     raise AssertionError('IDLE の規則は必ず当たる')
 
 
@@ -416,10 +500,10 @@ def compose_activity(inputs: ActivityInputs, settings: ActivitySettings) -> Acti
 
 @dataclass(frozen=True)
 class ActivityChange:
-    """採った活動の code の変化 (イベント sequencer.activity_changed の中身)。"""
+    """採った活動の変化 (イベント sequencer.activity_changed の中身)。code が同じで variant だけ変わることもある。"""
     from_code: str
     activity: Activity
-    # 前の code が続いた秒数 (最初の活動では 0) と、新しい code がすでに続いている秒数
+    # 前の活動が続いた秒数 (最初の活動では 0) と、新しい活動がすでに続いている秒数
     from_sec: float
     since_sec: float
 
@@ -433,34 +517,36 @@ IMMEDIATE_CODES: FrozenSet[str] = frozenset((
 
 
 class ActivityDebouncer:
-    """新しい code が min_duration_sec 続いたときだけ採る。0 なら全ての変化をすぐに採る。
+    """新しい活動が min_duration_sec 続いたときだけ採る。0 なら全ての変化をすぐに採る。
     IMMEDIATE_CODES の活動は、続いた秒数によらずすぐに採る。
 
-    採るまでの間は、前に採った活動をそのまま出す。採った code の開始は、新しい code が
-    出始めた時刻にさかのぼる (elapsed_sec と前の code の続いた秒数をそれで数える)。
-    同じ code の間は、補足や残り距離などの値を新しいものに入れ替える。
+    活動は code と variant (リカバリーの回と段階など、同じ code の中の区別) の組で比べる。
+    採るまでの間は、前に採った活動をそのまま出す。採った活動の開始は、新しい活動が
+    出始めた時刻にさかのぼる (elapsed_sec と前の活動の続いた秒数をそれで数える)。
+    同じ活動の間は、補足や残り距離などの値を新しいものに入れ替える。
     """
 
     def __init__(self, min_duration_sec: float) -> None:
         self._min_duration_sec = max(0.0, min_duration_sec)
         self._accepted: Optional[Activity] = None
         self._accepted_since = 0.0
-        self._candidate_code: Optional[str] = None
+        self._candidate_key: Optional[Tuple[str, str]] = None
         self._candidate_since = 0.0
 
     def update(self, activity: Activity, now: float
                ) -> Tuple[Activity, float, Optional[ActivityChange]]:
-        """(出す活動, その code が続いている秒数, 採った変化。なければ None) を返す。"""
+        """(出す活動, その活動が続いている秒数, 採った変化。なければ None) を返す。"""
         accepted = self._accepted
         if accepted is None:
             self._accept(activity, now)
             return activity, 0.0, ActivityChange('', activity, 0.0, 0.0)
-        if activity.code == accepted.code:
+        key = _identity(activity)
+        if key == _identity(accepted):
             self._accepted = activity
-            self._candidate_code = None
+            self._candidate_key = None
             return activity, now - self._accepted_since, None
-        if activity.code != self._candidate_code:
-            self._candidate_code = activity.code
+        if key != self._candidate_key:
+            self._candidate_key = key
             self._candidate_since = now
         since = now - self._candidate_since
         if since < self._min_duration_sec and activity.code not in IMMEDIATE_CODES:
@@ -473,4 +559,8 @@ class ActivityDebouncer:
     def _accept(self, activity: Activity, since: float) -> None:
         self._accepted = activity
         self._accepted_since = since
-        self._candidate_code = None
+        self._candidate_key = None
+
+
+def _identity(activity: Activity) -> Tuple[str, str]:
+    return activity.code, activity.variant

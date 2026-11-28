@@ -198,7 +198,8 @@ def localization_sources(topic='/localization/status', timeout_sec=3.0):
 
 def receive_status(sources, node, at_sec, **fields):
     node.get_clock.return_value.now.return_value.nanoseconds = int(at_sec * 1e9)
-    msg = dict(state=0, situation='', speed_limit=0.0, sensor_set='', blame='')
+    msg = dict(state=0, situation='', speed_limit=0.0, sensor_set='', blame='', last_event='',
+               checks=[], possible_error_m=-1.0, clearance_m=-1.0)
     msg.update(fields)
     sources.on_localization_status(SimpleNamespace(**msg))
 
@@ -224,3 +225,41 @@ class TestLocalizationStatus:
         sources, node = localization_sources()
         receive_status(sources, node, 100.0)
         assert sources.localization(103.1) is None
+
+    def test_keeps_cause_fields(self):
+        sources, node = localization_sources()
+        receive_status(
+            sources, node, 100.0, last_event='suspect: jump', possible_error_m=0.4,
+            clearance_m=0.3, checks=[
+                SimpleNamespace(name='amcl_gnss', status=1),
+                SimpleNamespace(name='scan_match', status=0),
+                SimpleNamespace(name='jump', status=1)])
+        loc = sources.localization(100.0)
+        assert loc.last_event == 'suspect: jump'
+        assert loc.anomalies == ('amcl_gnss', 'jump')
+        assert (loc.possible_error_m, loc.clearance_m) == (0.4, 0.3)
+
+
+class TestBtProgress:
+    def test_recovery_progress_and_path_blocked_from_bt_log(self):
+        sources, _ = make_sources()
+        assert sources.recovery_progress is None
+        sources.on_bt_log(bt_log(('HoldReplanWhileBlocked', 'SUCCESS')))
+        assert sources.path_blocked
+        sources.on_bt_log(bt_log(('RecoveryFallback', 'RUNNING'), ('Replan', 'RUNNING')))
+        assert not sources.path_blocked
+        assert (sources.recovery_progress.round, sources.recovery_progress.stage) == (1, 'Replan')
+
+    def test_clear_navigation_state(self):
+        sources, _ = make_sources()
+        sources.on_bt_log(bt_log(('RecoveryFallback', 'RUNNING')))
+        sources.clear_navigation_state()
+        assert sources.recovery_progress is None
+
+    def test_goal_change_restarts_round_count(self):
+        sources, _ = make_sources()
+        sources.set_goal(1)
+        sources.on_bt_log(bt_log(('RecoveryFallback', 'RUNNING'), ('RecoveryFallback', 'IDLE')))
+        sources.set_goal(2)
+        sources.on_bt_log(bt_log(('RecoveryFallback', 'RUNNING')))
+        assert sources.recovery_progress.round == 1

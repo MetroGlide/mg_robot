@@ -9,6 +9,7 @@ import {
   waypointText,
 } from "../../utils/activityHistory";
 import StatusLamp from "./StatusLamp";
+import { showsDetail } from "./activityText";
 import { lampOf } from "./statusLamp";
 
 /** 直近に並べる件数の既定 */
@@ -20,6 +21,7 @@ export const STATUS_LAMP_GUIDE_PATH = "/ops/status-lamps";
 
 /**
  * 直近の活動の変化を新しい順に count 件並べる。続いている最新の件は、いまの活動の経過秒を出す。
+ * 補足 (原因・リカバリーの段階など) が人に見せる値の活動は、2 行目に補足を出す。
  */
 export default function RecentActivity({
   activity,
@@ -84,6 +86,11 @@ export default function RecentActivity({
                     <span className="text-muted">
                       {" "}
                       ・ 地点 {waypointText(entry)}
+                    </span>
+                  )}
+                  {showsDetail(entry.code) && entry.detail !== "" && (
+                    <span className="block truncate text-muted">
+                      {entry.detail}
                     </span>
                   )}
                 </span>

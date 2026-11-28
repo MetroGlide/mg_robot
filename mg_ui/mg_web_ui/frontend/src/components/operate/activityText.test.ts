@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { NavigationActivity } from "../../types";
-import { formatActivity } from "./activityText";
+import { formatActivity, showsDetail } from "./activityText";
 
 function activity(overrides: Partial<NavigationActivity>): NavigationActivity {
   return {
@@ -12,6 +12,7 @@ function activity(overrides: Partial<NavigationActivity>): NavigationActivity {
     index: -1,
     total: -1,
     remaining: -1,
+    navigation_mode: "",
     lamp_response: "none",
     lamp_motion: "moving",
     ...overrides,
@@ -113,5 +114,51 @@ describe("formatActivity", () => {
         }),
       ),
     ).toBe("自己位置の不確かさで減速中 ・ SUSPECT, suspect, 上限 0.40 m/s");
+  });
+
+  it("リカバリーは段階と結果の補足と、続いている秒数を並べる", () => {
+    expect(
+      formatActivity(
+        activity({
+          code: "recovery",
+          text: "リカバリー: 後退",
+          detail: "2 回目 ・ この回の 4 段目 ・ これまで: 経路を引き直し=計画失敗",
+          index: 3,
+          total: 10,
+          elapsed_sec: 2.4,
+        }),
+      ),
+    ).toBe(
+      "リカバリー: 後退 ・ 地点 4 / 10 ・ 2 回目 ・ この回の 4 段目 ・ これまで: 経路を引き直し=計画失敗 ・ 2 秒",
+    );
+  });
+
+  it("経路が塞がっての待機は続いている秒数を並べる", () => {
+    expect(
+      formatActivity(
+        activity({
+          code: "path_blocked_wait",
+          text: "経路が塞がっていて待機中",
+          elapsed_sec: 5.2,
+        }),
+      ),
+    ).toBe("経路が塞がっていて待機中 ・ 5 秒");
+  });
+
+  it("自己位置のずれの疑いは補足を並べる", () => {
+    expect(
+      formatActivity(
+        activity({
+          code: "localization_suspect_drive",
+          text: "自己位置のずれを確認しながら走行中",
+          detail: "SUSPECT, suspect, 異常: amcl_gnss",
+        }),
+      ),
+    ).toBe("自己位置のずれを確認しながら走行中 ・ SUSPECT, suspect, 異常: amcl_gnss");
+  });
+
+  it("showsDetail は内部の値の detail を見せない", () => {
+    expect(showsDetail("recovery")).toBe(true);
+    expect(showsDetail("action")).toBe(false);
   });
 });
