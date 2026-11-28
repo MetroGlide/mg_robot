@@ -453,6 +453,28 @@ class TestLocalization:
         assert (external.code, external.remaining) == (act.LOCALIZATION_SLOWDOWN, -1.0)
 
 
+class TestNavigationMode:
+    def test_attached_while_driving_own_goal(self):
+        assert compose(navigation_mode='queue_wait').navigation_mode == 'queue_wait'
+        manual = compose(state=SequencerState.IDLE, manual_goal_active=True,
+                         navigation_mode='default')
+        assert manual.navigation_mode == 'default'
+
+    def test_attached_to_driving_activities(self):
+        result = compose(navigation_mode='queue_wait',
+                         running_recovery_nodes=frozenset({'ClearLocalCostmapAndWait'}))
+        assert (result.code, result.navigation_mode) == (act.RECOVERY, 'queue_wait')
+
+    def test_empty_when_not_driving_or_external(self):
+        for overrides in ({'state': SequencerState.ON_ARRIVING},
+                          {'state': SequencerState.IDLE},
+                          {'state': SequencerState.IDLE, 'external_goal_active': True}):
+            assert compose(navigation_mode='queue_wait', **overrides).navigation_mode == ''
+
+    def test_empty_before_any_goal(self):
+        assert compose().navigation_mode == ''
+
+
 class TestPathBlocked:
     def test_path_blocked_wait(self):
         result = compose(path_blocked=True)

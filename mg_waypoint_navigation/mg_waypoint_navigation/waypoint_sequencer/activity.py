@@ -11,7 +11,7 @@
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Callable, Dict, FrozenSet, List, Optional, Tuple
 
 from mg_waypoint_navigation.waypoint_sequencer.bt_progress import RecoveryProgress
@@ -143,6 +143,8 @@ class ActivityInputs:
     # リカバリーの回の進み具合 (回の外では None) と、定期の再計画で経路が塞がっていると見たか
     recovery_progress: Optional[RecoveryProgress] = None
     path_blocked: bool = False
+    # シーケンサが直近に送ったゴール (ウェイポイント・手動) のナビゲーションモード。送っていなければ空
+    navigation_mode: str = ''
     # 自己位置監視の状態。使わない設定なら localization_expected が False。
     # 使う設定で None なら、届いていない (古い) とみなす
     localization: Optional[LocalizationInput] = None
@@ -169,6 +171,9 @@ class Activity:
     remaining: float = -1.0
     # 同じ code の中の区別 (変化の判定だけに使い、配信しない)。リカバリーの回と段階
     variant: str = ''
+    # 走行中のゴールのナビゲーションモード (normal / queue_wait / default)。
+    # シーケンサのゴールを走行していない・シーケンサを通らないゴール (BT が分からない) では空
+    navigation_mode: str = ''
 
 
 @dataclass(frozen=True)
@@ -477,12 +482,15 @@ validate_priority()
 
 
 def compose_activity(inputs: ActivityInputs, settings: ActivitySettings) -> Activity:
-    """入力から「いまの活動」を 1 つ決める。"""
+    """入力から「いまの活動」を 1 つ決める。走行モードは、シーケンサのゴールの走行中だけ付ける。"""
     facts = derive_facts(inputs, settings)
     for code in PRIORITY:
         rule = RULES[code]
         if rule.applies(facts):
-            return rule.build(facts)
+            activity = rule.build(facts)
+            if facts.own_drive and inputs.navigation_mode:
+                activity = replace(activity, navigation_mode=inputs.navigation_mode)
+            return activity
     raise AssertionError('IDLE の規則は必ず当たる')
 
 

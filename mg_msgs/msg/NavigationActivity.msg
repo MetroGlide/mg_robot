@@ -15,6 +15,9 @@ int32 index
 int32 total
 # code ごとの残り。走行中は残り距離 [m]、出発待ちと待機は残り秒数。該当しなければ -1
 float32 remaining
+# 走行中のゴールのナビゲーションモード (normal / queue_wait / default)。
+# シーケンサのゴール (ウェイポイント・手動) を走行していないとき、シーケンサを通らないゴールでは空
+string navigation_mode
 
 # 状態ランプの意味 (code ごとに mg_waypoint_navigation/config/activity_lamps.yaml で決める)。
 # 色・点滅の見た目は使う側 (Web UI・MMI) が決める。健全性は /diagnostics_agg が表す

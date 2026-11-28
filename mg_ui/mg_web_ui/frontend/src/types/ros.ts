@@ -230,6 +230,8 @@ export interface NavigationActivity {
   total: number
   /** 走行中は残り距離 [m]、出発待ちは残り秒数。該当しなければ -1 */
   remaining: number
+  /** 走行中のゴールのナビゲーションモード (normal / queue_wait / default)。シーケンサのゴールを走行していなければ空 */
+  navigation_mode: string
   /** 状態ランプの意味: 人がどうすればよいか・動いているか (ロボット側の activity_lamps.yaml で決まる) */
   lamp_response: string
   lamp_motion: string

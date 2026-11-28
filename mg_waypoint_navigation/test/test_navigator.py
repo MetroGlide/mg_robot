@@ -152,6 +152,14 @@ def test_default_mode_sends_a_goal_without_a_behavior_tree(env):
     assert env.sent[-1].goal.behavior_tree == ""
 
 
+def test_navigation_mode_of_the_latest_goal(env):
+    assert env.nav.navigation_mode == ""
+    env.nav.send_goal(_waypoint(), env.on_result, navigation_mode="queue_wait")
+    assert env.nav.navigation_mode == "queue_wait"
+    env.nav.send_goal(_waypoint(), env.on_result)
+    assert env.nav.navigation_mode == "normal"
+
+
 def test_success(env):
     env.nav.send_goal(_waypoint(), env.on_result)
     _, result_future = env.accept()
