@@ -30,7 +30,7 @@ import numpy as np
 
 from .anchors import Anchor, AnchorStore
 from .conduct import Action as ConductAction, Conduct, ConductInputs, ConductPlanner, Situation
-from .config import SupervisorConfig
+from .config import SupervisorConfig, profile_names
 from .detectors.common import position_std
 from .geometry import Pose2
 from .interfaces import (
@@ -212,9 +212,11 @@ class Supervisor:
         return self._suspect_since
 
     def set_profile(self, profile: str) -> None:
-        """プロファイルを切り替える ('' は基本設定)。判定・総合・状態遷移・アンカーは作り直す (状態は NORMAL から)。"""
-        if profile and profile not in self._base.profiles:
-            raise ValueError(f'unknown profile {profile!r} (profiles: {sorted(self._base.profiles)})')
+        """プロファイルを切り替える ('' は基本設定。カンマで区切ると左から順に重ねる)。判定・総合・状態遷移・アンカーは
+        作り直す (状態は NORMAL から)。"""
+        unknown = [name for name in profile_names(profile) if name not in self._base.profiles]
+        if unknown:
+            raise ValueError(f'unknown profile {",".join(unknown)!r} (profiles: {sorted(self._base.profiles)})')
         before = self._profile
         self._profile = profile
         self._rebuild()
