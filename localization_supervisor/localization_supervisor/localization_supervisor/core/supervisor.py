@@ -172,6 +172,9 @@ class Supervisor:
             config.fusion_type, config.fusion_params, infos,
             config.independent_sources(), config.derived_sources())
         self.machine = StateMachine(config.machine)
+        # 走行制約は、自己位置状況を保つため作り直さず、設定 (対応表など) だけをプロファイルの値に差し替える
+        if self.conduct is not None and config.conduct is not None:
+            self.conduct.config = config.conduct
         self.anchors = AnchorStore(config.anchors) if config.anchors is not None else None
         self.safety = FootprintChecker(config.safety) if config.safety is not None else None
         self.scans: Optional[ScanBuffer] = config.scan_buffer.make() if config.scan_buffer is not None else None
