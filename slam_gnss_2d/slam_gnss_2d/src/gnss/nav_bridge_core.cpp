@@ -77,5 +77,45 @@ double ApplyVarianceScale(double variance, double scale) {
   return variance * std::max(scale, 1.0);
 }
 
+namespace {
+
+double Distance(Point2 a, Point2 b) { return std::hypot(a.x - b.x, a.y - b.y); }
+
+}  // namespace
+
+PublishGate::PublishGate(const PublishGateConfig& config) : config_(config) {}
+
+PublishVerdict PublishGate::Check(Point2 gnss, std::optional<Point2> odom) {
+  if (!reference_.has_value()) {
+    reference_ = Sample{gnss, odom};
+    return PublishVerdict::kPublish;
+  }
+  const bool by_odometry = config_.use_odometry && odom.has_value() && reference_->odom.has_value();
+  const double moved = by_odometry ? Distance(*odom, *reference_->odom) : Distance(gnss, reference_->gnss);
+  if (moved < config_.min_distance_m) {
+    return PublishVerdict::kNotMoved;
+  }
+  bool consistent = true;
+  if (by_odometry && config_.motion_tolerance_m >= 0.0) {
+    const double gnss_moved = Distance(gnss, reference_->gnss);
+    const double tolerance = config_.motion_tolerance_m + config_.motion_tolerance_ratio * moved;
+    consistent = std::abs(gnss_moved - moved) <= tolerance;
+  }
+  reference_ = Sample{gnss, odom};
+  if (!consistent) {
+    inconsistent_ = true;
+    consistent_run_ = 0;
+    return PublishVerdict::kInconsistent;
+  }
+  if (inconsistent_) {
+    if (++consistent_run_ < config_.resume_consecutive) {
+      return PublishVerdict::kResuming;
+    }
+    inconsistent_ = false;
+    consistent_run_ = 0;
+  }
+  return PublishVerdict::kPublish;
+}
+
 }  // namespace gnss
 }  // namespace slam_gnss_2d

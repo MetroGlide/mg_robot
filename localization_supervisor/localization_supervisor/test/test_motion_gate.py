@@ -703,6 +703,62 @@ def test_undecided_closure_holds_and_releases_by_limits():
     assert view.state == State.DEGRADED and view.hold_requested
 
 
+def test_without_holds_a_large_correction_is_applied_while_moving():
+    sim = _confirmed(hold_enabled=False)
+    sim.amcl_offset = (1.5, 0.0, 0.0)
+    sim.ekf_offset = (1.0, 0.0, 0.0)
+    sim.run(3.0)
+    reset = sim.events('pose_reset')[0]
+    assert reset.fields['how'] == 'immediate'
+    assert not any(s.hold for s in sim.steps)
+    assert sim.gate.state == GateState.OPEN
+    assert _error(sim)[0] < 0.3
+
+
+def test_without_holds_an_undecided_closure_keeps_matching_without_stopping():
+    sim = _confirmed(hold_enabled=False)
+    sim.blind = True
+    sim.run(8.0)
+    sim.amcl_offset = (1.5, 0.0, 0.0)
+    sim.run(30.0)
+    assert sim.gate.state == GateState.CLOSED
+    assert not any(s.hold for s in sim.steps)
+    assert not sim.events('hold')
+    starts = [e for e in sim.events('undecided') if e.fields['active']]
+    assert len(starts) >= 2
+
+
+def test_without_holds_force_close_and_undecided_verify_do_not_stop():
+    sim = _confirmed(confirm_distance_m=1000.0, hold_enabled=False)
+    sim.matcher.decide = lambda *args: MatchDecision(None, None, 'ambiguous')
+    number = sim.gate.request_verify(sim.t)
+    assert _verified(sim) == [(number, 'undecided')]
+    sim.gate.force_close(sim.t, 'supervisor')
+    sim.run(4.0)
+    assert sim.gate.state == GateState.CLOSED
+    assert not any(s.hold for s in sim.steps)
+
+
+def test_without_holds_the_wide_search_runs_while_moving():
+    sim = _searching(confirm_distance_m=1000.0, wide_search_after_holds=1, hold_enabled=False)
+    sim.run(4.0)
+    decide = sim.matcher.decide
+
+    def only_with_the_wide_search(field_for, points, candidates):
+        if INITIAL not in candidates:
+            return MatchDecision(None, None, 'ambiguous')
+        return decide(field_for, points, candidates)
+    sim.matcher.decide = only_with_the_wide_search
+    sim.amcl_offset = (1.5, 0.0, 0.0)
+    sim.ekf_offset = (1.5, 0.0, 0.0)
+    sim.gate.force_close(sim.t, 'supervisor')
+    sim.run(8.0)
+    assert sim.events('wide_search')[0].fields['result'] == 'matched'
+    assert sim.events('pose_reset')[0].fields['how'] == 'immediate'
+    assert not any(s.hold for s in sim.steps)
+    assert sim.gate.state == GateState.OPEN
+
+
 def test_status_view_follows_the_gate_state():
     sim = _confirmed()
     assert gate_status_view(sim.steps[-1], sim.config.gate, '').state == State.NORMAL

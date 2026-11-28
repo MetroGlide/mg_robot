@@ -8,8 +8,8 @@
 #
 # - 収束の確認は、EKF の姿勢 (復旧中は AMCL を除外しているので、撒いた位置 + オドメトリ。止まっていても出る)
 #   で今のスキャンを地図に照合する recover_scan にする。正常なときの基準を持たない (再初期化で捨てるため) ので、
-#   一致率の下限 (ratio_min) と利得のしきい値 (ずらしたほうが合う量) を絶対値で決める。値はシミュレータの地図での例で、
-#   実機の地図では正しい姿勢での一致率と利得の分布を確かめてから決める
+#   一致率の下限 (ratio_min) と利得のしきい値 (ずらしたほうが合う量) を絶対値で決める。ratio_min は、実機の正しい姿勢の
+#   一致率 (5% 点 0.32、0.5 では約 3 割の周期が異常) と、ずれた区間 (中央値 0.03) の間に置く
 # - 撒き直しの候補を選べないまま、EKF が固まることがある (AMCL は除外中、GNSS は止まっていると出ない)。
 #   その間に AMCL が自分で正しい姿勢に戻っていれば、AMCL の姿勢でも同じ照合をし (recover_scan_amcl)、
 #   どちらかで確かめられれば戻す (convergence_mode: any)。AMCL は止まると更新しないので、最後の姿勢を
@@ -23,13 +23,13 @@ detectors:
   recover_scan:
     type: scan_map
     sources: {pose: ekf, reference: map_scan}
-    params: {tolerance_m: 0.3, ratio_min: 0.5, ratio_factor: 0.0, gain_threshold: 0.5}
+    params: {tolerance_m: 0.3, ratio_min: 0.25, ratio_factor: 0.0, gain_threshold: 0.5}
     # 収束の確認だけに使う (総合には効かない)
     weight: 0.0
   recover_scan_amcl:
     type: scan_map
     sources: {pose: amcl, reference: map_scan}
-    params: {max_age_sec: 20.0, tolerance_m: 0.3, ratio_min: 0.5, ratio_factor: 0.0, gain_threshold: 0.5}
+    params: {max_age_sec: 20.0, tolerance_m: 0.3, ratio_min: 0.25, ratio_factor: 0.0, gain_threshold: 0.5}
     weight: 0.0
 
 state_machine:

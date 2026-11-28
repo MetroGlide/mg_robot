@@ -1,0 +1,14 @@
+# 実機の走行の記録 (2026-11-28、map_for20261128 の Region3)。SLAM の出力がないので真値はなく、GNSS による初期化
+# (--init gnss) で再生し、真値なしの指標と自己位置監視の動きを比べる。区間は 15:18:30〜15:34:30 (JST)。
+# 15:20〜15:21 と 15:23〜15:25 はトリガー待ちで止まり、15:25:49〜15:26:04 に、止まったまま単独測位が 12 m 移った。
+# 15:22〜15:31 は、スキャンと地図の一致が低く、推定が GNSS と数 m 以上食い違った (オペレータが手動の初期姿勢を 5 回与えた。
+# 再生では与えない)。記録では 15:28:21〜15:34:14 に GNSS のブリッジの配信を止めていたが、再生では止めない。
+name: tc20261128_region3_stop
+description: 実機の記録 2026-11-28 の Region3 (長い停止と、止まったまま移った GNSS を含む。真値なし)
+map:
+  localization_yaml: /root/ros2_data/map_for20261128/Region3_jikoichi.yaml
+  gnss_transform: /root/ros2_data/map_for20261128/gnss_transform.yaml
+eval:
+  bag: /root/ros2_data/rosbag/TC2026/20261128/record_all_20261128_061227
+  start_offset: 362.0
+  duration: 960.0

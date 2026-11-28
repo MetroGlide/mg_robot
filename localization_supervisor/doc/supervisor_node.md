@@ -19,7 +19,7 @@
 ### AMCL 検証ゲートを使うとき
 
 - 周期は AMCL 検証ゲートの周期 (`gate.period_sec`) にし、判定・総合・状態遷移は `period_sec` ごとに回す。AMCL 検証ゲートの照合は、周期の処理と別のスレッドで回す。
-- 姿勢補正・推定器を融合に入れるかの AMCL 検証ゲート・一時停止は、AMCL 検証ゲートが決める。自己位置監視の復旧も、AMCL 検証ゲートを閉じさせて AMCL 検証ゲートの照合で決める (分担は [design.md](./design.md#AMCL 検証ゲートを入れたとき))。
+- 姿勢補正・推定器を融合に入れるかの AMCL 検証ゲート・一時停止は、AMCL 検証ゲートが決める。自己位置監視の復旧も、AMCL 検証ゲートを閉じさせて AMCL 検証ゲートの照合で決める (分担は [design.md](./design.md#amcl-検証ゲートを入れたとき))。
 - `external_reinit.topics` は購読しない。外からの `/initialpose` は、推定器の飛びとして AMCL 検証ゲートが判定する。手動の初期姿勢は `gate.manual_pose_topic` で受ける。
 
 ## 入出力

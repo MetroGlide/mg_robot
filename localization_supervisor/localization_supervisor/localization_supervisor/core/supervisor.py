@@ -296,8 +296,9 @@ class Supervisor:
     def _update_conduct(self, now: float, gate_step: GateStep, result: StepResult, fresh: bool) -> Conduct:
         """自己位置監視と AMCL 検証ゲートの状態から状況を決め、走行制約を決める。復旧が無効 (通知だけ・判定だけ) なら、減速は出さない。
 
-        正常に戻すのは、AMCL 検証ゲートが地図照合で確かめ、その後の自己位置監視の新しい判定がどれも異常でないとき (地図が現場と食い違うと、
-        照合は誤った姿勢も確かめるので、GNSS などとの食い違いが残る間は戻さない)。
+        正常に戻すのは、AMCL 検証ゲートが地図照合で確かめ、その後の自己位置監視の新しい判定 (総合に効くもの) がどれも異常でないとき
+        (地図が現場と食い違うと、照合は誤った姿勢も確かめるので、GNSS などとの食い違いが残る間は戻さない)。重み 0 の判定
+        (収束の確認だけ・記録だけに使うもの) は見ない。
         """
         cfg = self.conduct.config
         state = self.machine.state
@@ -315,7 +316,9 @@ class Supervisor:
         else:
             situation = Situation.NORMAL
         confirmed = any(event.name in ('pose_confirmed', 'gate_opened') for event in gate_step.events)
-        contradicted = any(e.status == Status.ANOMALY for e in result.evidences.values()) if fresh else None
+        detectors = self.config.detectors
+        contradicted = any(e.status == Status.ANOMALY for name, e in result.evidences.items()
+                           if name in detectors and detectors[name].weight > 0.0) if fresh else None
         conduct = self.conduct.update(ConductInputs(now, situation, since, self._clearance, confirmed, contradicted))
         cap = self.sensor_sets.config(result.sensor_set) if self.sensor_sets is not None else None
         if cap is not None and cap.speed_limit_mps > 0.0:

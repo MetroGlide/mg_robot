@@ -45,5 +45,6 @@ def test_every_config_is_a_consistent_combination():
             assert monitor == 'supervisor', name
         if values['localization_gate'] == 'observe':
             assert monitor == 'supervisor' or values['localization_supervisor'] == 'true', name
-        if values['localization_profile']:
-            assert os.path.isfile(os.path.join(SUPERVISOR_PROFILES, values['localization_profile'] + '.yaml'))
+        # プロファイルはカンマで区切って重ねられる。名前ごとにファイルがあること
+        for profile in filter(None, values['localization_profile'].split(',')):
+            assert os.path.isfile(os.path.join(SUPERVISOR_PROFILES, profile + '.yaml')), (name, profile)

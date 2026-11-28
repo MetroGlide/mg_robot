@@ -57,6 +57,17 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
     declare_parameter("heading_min_distance", 0.6);
     declare_parameter("heading_smoothing_alpha", 0.6);
     declare_parameter("min_publish_distance", 1.0);
+    // 動いた量を測るもの: odom (車体のオドメトリ。止まっている間は出さない) / gnss (GNSS の移動)
+    declare_parameter("publish_distance_source", "odom");
+    declare_parameter("odom_frame_id", "odom");
+    // 動いた量に使う TF (odom -> base) がこれより古いときは、オドメトリが分からないものとして扱う
+    declare_parameter("odom_max_age_sec", 1.0);
+    // GNSS の移動量とオドメトリの移動量の差の許容 (motion_tolerance_m + motion_tolerance_ratio × 移動量)。
+    // motion_tolerance_m が負なら比べない
+    declare_parameter("motion_tolerance_m", 1.0);
+    declare_parameter("motion_tolerance_ratio", 0.2);
+    // 食い違った後、続けて合う測位がこの数だけ揃ったら、出すのを再開する
+    declare_parameter("motion_resume_consecutive", 3);
     declare_parameter("max_covariance_threshold", 49.0);
     // アンテナ位置 (車体座標系)。URDF の base_footprint -> gps_link の x, y と合わせる
     declare_parameter("lever_arm_compensation", true);
@@ -84,7 +95,20 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
     heading_source_ = get_parameter("heading_source").as_string();
     heading_min_dist_ = get_parameter("heading_min_distance").as_double();
     heading_alpha_ = get_parameter("heading_smoothing_alpha").as_double();
-    min_pub_dist_ = get_parameter("min_publish_distance").as_double();
+    gnss::PublishGateConfig gate_config;
+    gate_config.min_distance_m = get_parameter("min_publish_distance").as_double();
+    const std::string distance_source = get_parameter("publish_distance_source").as_string();
+    if (distance_source != "odom" && distance_source != "gnss") {
+      throw std::invalid_argument("publish_distance_source は odom か gnss: " + distance_source);
+    }
+    gate_config.use_odometry = distance_source == "odom";
+    gate_config.motion_tolerance_m = get_parameter("motion_tolerance_m").as_double();
+    gate_config.motion_tolerance_ratio = get_parameter("motion_tolerance_ratio").as_double();
+    gate_config.resume_consecutive =
+        static_cast<int>(get_parameter("motion_resume_consecutive").as_int());
+    publish_gate_ = gnss::PublishGate(gate_config);
+    odom_frame_id_ = get_parameter("odom_frame_id").as_string();
+    odom_max_age_sec_ = get_parameter("odom_max_age_sec").as_double();
     quality_.max_covariance_threshold = get_parameter("max_covariance_threshold").as_double();
     lever_arm_compensation_ = get_parameter("lever_arm_compensation").as_bool();
     lever_x_ = get_parameter("lever_arm_x").as_double();
@@ -196,7 +220,11 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
   std::string heading_source_;
   double heading_min_dist_;
   double heading_alpha_;
-  double min_pub_dist_;
+  gnss::PublishGate publish_gate_{gnss::PublishGateConfig{}};
+  std::string odom_frame_id_;
+  double odom_max_age_sec_{1.0};
+  // GNSS の移動がオドメトリと食い違って、出すのを止めているか (イベントを変わったときだけ出す)
+  bool motion_rejecting_{false};
   gnss::PositionQualityConfig quality_;
   bool lever_arm_compensation_;
   double lever_x_;
@@ -216,8 +244,6 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
   std::optional<double> last_map_x_;
   std::optional<double> last_map_y_;
   std::optional<double> last_heading_;
-  std::optional<double> last_pub_x_;
-  std::optional<double> last_pub_y_;
 
   bool publish_enabled_{true};
 
@@ -382,6 +408,47 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
     }
   }
 
+  // 車体のオドメトリの位置 (odom -> base の TF)。TF が無い、または古いときは std::nullopt。
+  std::optional<gnss::Point2> lookup_odom_position() {
+    try {
+      const auto transform =
+          tf_buffer_->lookupTransform(odom_frame_id_, base_frame_id_, tf2::TimePointZero);
+      const double age = (now() - rclcpp::Time(transform.header.stamp)).seconds();
+      if (age > odom_max_age_sec_) {
+        return std::nullopt;
+      }
+      return gnss::Point2{transform.transform.translation.x, transform.transform.translation.y};
+    } catch (const tf2::TransformException&) {
+      return std::nullopt;
+    }
+  }
+
+  // この測位を /odom/gps に出してよいか。出さない測位の採用の扱いと、食い違いのイベントもここで決める。
+  bool pass_publish_gate(double map_x, double map_y) {
+    const auto verdict = publish_gate_.Check({map_x, map_y}, lookup_odom_position());
+    switch (verdict) {
+      case gnss::PublishVerdict::kNotMoved:
+        // 使える測位なので採用とする (止まっている間に診断を WARN にしない)
+        mark_adopted();
+        return false;
+      case gnss::PublishVerdict::kInconsistent:
+      case gnss::PublishVerdict::kResuming:
+        if (!motion_rejecting_) {
+          motion_rejecting_ = true;
+          RCLCPP_WARN(get_logger(), "evt=gnss.motion_rejected x=%.2f y=%.2f", map_x, map_y);
+        }
+        reject("GNSS motion disagrees with odometry");
+        return false;
+      case gnss::PublishVerdict::kPublish:
+        break;
+    }
+    if (motion_rejecting_) {
+      motion_rejecting_ = false;
+      RCLCPP_INFO(get_logger(), "evt=gnss.motion_resumed x=%.2f y=%.2f", map_x, map_y);
+    }
+    return true;
+  }
+
   rclcpp::Time measurement_stamp() {
     return now() - rclcpp::Duration::from_seconds(time_offset_sec_);
   }
@@ -404,12 +471,8 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
     double lon = static_cast<double>(msg->lon) * 1e-7;
     auto [map_x, map_y] = convert_to_map(lat, lon);
 
-    if (last_pub_x_.has_value()) {
-      double pub_dist = std::hypot(map_x - *last_pub_x_, map_y - *last_pub_y_);
-      if (pub_dist < min_pub_dist_) {
-        mark_adopted();
-        return;
-      }
+    if (!pass_publish_gate(map_x, map_y)) {
+      return;
     }
 
     std::optional<double> heading;
@@ -433,8 +496,6 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
 
     mark_adopted();
     publish_odom(header, map_x, map_y, *heading, *variance);
-    last_pub_x_ = map_x;
-    last_pub_y_ = map_y;
   }
 
   void on_navsatfix(const sensor_msgs::msg::NavSatFix::SharedPtr msg) {
@@ -456,12 +517,8 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
 
     auto [map_x, map_y] = convert_to_map(msg->latitude, msg->longitude);
 
-    if (last_pub_x_.has_value()) {
-      double pub_dist = std::hypot(map_x - *last_pub_x_, map_y - *last_pub_y_);
-      if (pub_dist < min_pub_dist_) {
-        mark_adopted();
-        return;
-      }
+    if (!pass_publish_gate(map_x, map_y)) {
+      return;
     }
 
     auto heading = compute_heading(map_x, map_y);
@@ -474,8 +531,6 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
     header.stamp = rclcpp::Time(msg->header.stamp) - rclcpp::Duration::from_seconds(time_offset_sec_);
     mark_adopted();
     publish_odom(header, map_x, map_y, *heading, *variance);
-    last_pub_x_ = map_x;
-    last_pub_y_ = map_y;
   }
 
   // antenna_x, antenna_y はアンテナの map 座標。アンテナ位置の補正が有効で車体の向きが分かれば、

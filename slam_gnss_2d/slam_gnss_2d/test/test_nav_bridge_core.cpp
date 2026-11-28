@@ -92,5 +92,68 @@ TEST(NavBridgeCoreTest, ApplyVarianceScaleOnlyIncreases) {
   EXPECT_DOUBLE_EQ(ApplyVarianceScale(0.25, 0.5), 0.25);
 }
 
+TEST(PublishGateTest, DoesNotPublishWhileStoppedEvenIfGnssWanders) {
+  PublishGate gate{PublishGateConfig{}};
+  EXPECT_EQ(gate.Check({0.0, 0.0}, Point2{0.0, 0.0}), PublishVerdict::kPublish);
+  // 止まったまま GNSS だけが 12 m 動いても出さない
+  for (int i = 1; i <= 12; ++i) {
+    EXPECT_EQ(gate.Check({static_cast<double>(i), 0.0}, Point2{0.0, 0.0}), PublishVerdict::kNotMoved);
+  }
+}
+
+TEST(PublishGateTest, PublishesWhenOdometryAndGnssMoveTogether) {
+  PublishGate gate{PublishGateConfig{}};
+  gate.Check({10.0, 5.0}, Point2{0.0, 0.0});
+  EXPECT_EQ(gate.Check({10.5, 5.0}, Point2{0.5, 0.0}), PublishVerdict::kNotMoved);
+  // オドメトリの座標と地図の座標は向きが違ってよい (移動量だけを比べる)
+  EXPECT_EQ(gate.Check({10.0, 6.2}, Point2{1.2, 0.0}), PublishVerdict::kPublish);
+}
+
+TEST(PublishGateTest, RejectsGnssThatMovedDuringStopAndResumesAfterConsistentFixes) {
+  PublishGateConfig config;
+  config.resume_consecutive = 2;
+  PublishGate gate{config};
+  gate.Check({0.0, 0.0}, Point2{0.0, 0.0});
+  // 止まっている間に GNSS が 12 m 移った後、1 m 動いた: 止まる前の測位から 13 m、オドメトリは 1 m
+  EXPECT_EQ(gate.Check({12.0, 0.0}, Point2{0.0, 0.0}), PublishVerdict::kNotMoved);
+  EXPECT_EQ(gate.Check({13.0, 0.0}, Point2{1.0, 0.0}), PublishVerdict::kInconsistent);
+  // その後はオドメトリと合って動く。合う測位が 2 つ揃ったら出す
+  EXPECT_EQ(gate.Check({14.0, 0.0}, Point2{2.0, 0.0}), PublishVerdict::kResuming);
+  EXPECT_EQ(gate.Check({15.0, 0.0}, Point2{3.0, 0.0}), PublishVerdict::kPublish);
+  EXPECT_EQ(gate.Check({16.0, 0.0}, Point2{4.0, 0.0}), PublishVerdict::kPublish);
+}
+
+TEST(PublishGateTest, ToleranceGrowsWithDistance) {
+  PublishGate gate{PublishGateConfig{}};
+  gate.Check({0.0, 0.0}, Point2{0.0, 0.0});
+  // 5 m 動いた間の許容は 1.0 + 0.2 × 5 = 2.0 m
+  EXPECT_EQ(gate.Check({6.9, 0.0}, Point2{5.0, 0.0}), PublishVerdict::kPublish);
+  EXPECT_EQ(gate.Check({14.0, 0.0}, Point2{10.0, 0.0}), PublishVerdict::kInconsistent);
+}
+
+TEST(PublishGateTest, FallsBackToGnssDistanceWithoutOdometry) {
+  PublishGate gate{PublishGateConfig{}};
+  gate.Check({0.0, 0.0}, std::nullopt);
+  EXPECT_EQ(gate.Check({0.5, 0.0}, std::nullopt), PublishVerdict::kNotMoved);
+  EXPECT_EQ(gate.Check({5.0, 0.0}, std::nullopt), PublishVerdict::kPublish);
+}
+
+TEST(PublishGateTest, GnssSourceKeepsTheFormerBehavior) {
+  PublishGateConfig config;
+  config.use_odometry = false;
+  PublishGate gate{config};
+  gate.Check({0.0, 0.0}, Point2{0.0, 0.0});
+  // 止まっていても、GNSS が 1 m 動けば出す (従来の動作)
+  EXPECT_EQ(gate.Check({1.5, 0.0}, Point2{0.0, 0.0}), PublishVerdict::kPublish);
+}
+
+TEST(PublishGateTest, NegativeToleranceDisablesTheMotionCheck) {
+  PublishGateConfig config;
+  config.motion_tolerance_m = -1.0;
+  PublishGate gate{config};
+  gate.Check({0.0, 0.0}, Point2{0.0, 0.0});
+  EXPECT_EQ(gate.Check({20.0, 0.0}, Point2{1.0, 0.0}), PublishVerdict::kPublish);
+}
+
 }  // namespace gnss
 }  // namespace slam_gnss_2d

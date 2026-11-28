@@ -125,6 +125,23 @@ def test_supervisor_slows_while_the_gate_is_closed_and_not_after_it_confirms():
     assert results[-1].conduct.situation == Situation.NORMAL and results[-1].conduct.speed_limit_mps == 0.0
 
 
+def test_an_anomaly_of_a_zero_weight_check_does_not_keep_the_suspect():
+    """重み 0 の判定 (収束の確認だけ・記録だけに使うもの) が異常を出し続けても、確かめれば正常に戻る。"""
+    raw = _raw_with_conduct()
+    raw['detectors'] = dict(raw['detectors'], record_only={
+        'type': 'pose_consistency', 'sources': {'a': 'amcl', 'b': 'gnss'},
+        'params': {'metric': 'distance', 'threshold': 1e-9}, 'weight': 0.0})
+    sim = Sim(raw)
+    sim.gnss_offset = (0.0, 0.3)
+    sim.run(18.0)
+    sim.amcl_offset = (1.5, 0.0, 0.0)
+    sim.ekf_offset = (0.3, 0.0, 0.0)
+    results = sim.run(8.0)
+    assert all(r.evidences['record_only'].status.name == 'ANOMALY' for r in results if 'record_only' in r.evidences)
+    assert any(r.conduct.action == Action.SLOW for r in results)
+    assert results[-1].conduct.situation == Situation.NORMAL
+
+
 def test_a_confirmation_while_gnss_still_disagrees_does_not_return_to_normal():
     """地図照合で確かめても、GNSS との食い違いが残る間は正常に戻らない (地図と現場が食い違うと、照合は誤った姿勢も
     確かめるため)。"""

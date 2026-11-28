@@ -201,7 +201,7 @@ residuals:
 
 ## gate
 
-AMCL 検証ゲート ([motion_gate.md](./motion_gate.md)、自己位置監視との分担は [design.md](./design.md#AMCL 検証ゲートを入れたとき))。ノードのパラメータ `use_gate` で有効にする (`enabled` は書かない。オフライン評価は使わない)。判定と照合だけにするのはノードのパラメータ `gate_observe_only` (`observe_only` は書かない。このとき自己位置監視の `state_machine.recovery_enabled` も偽になる)。プロファイルでは変えられない。
+AMCL 検証ゲート ([motion_gate.md](./motion_gate.md)、自己位置監視との分担は [design.md](./design.md#amcl-検証ゲートを入れたとき))。ノードのパラメータ `use_gate` で有効にする (`enabled` は書かない。オフライン評価は使わない)。判定と照合だけにするのはノードのパラメータ `gate_observe_only` (`observe_only` は書かない。このとき自己位置監視の `state_machine.recovery_enabled` も偽になる)。プロファイルでは変えられない。
 
 | キー | 内容 |
 | :--- | :--- |
@@ -237,6 +237,7 @@ AMCL 検証ゲート ([motion_gate.md](./motion_gate.md)、自己位置監視と
 | `gnss_hold_after_distrust` | 自己位置監視が除外した GNSS を、除外を解いた後も、AMCL 検証ゲートが検証済み姿勢と合うまで AMCL 検証ゲートと復旧に使わせない (自己位置監視が読む) | 除外が解けてから `localization.gnss_released` までが長すぎるなら偽 |
 | `verify_min_interval_sec` | 走行側の検証要求を受け付ける間隔の下限 [s] | 要求が多すぎて止まる時間が増えるなら長くする |
 | `wide_search_after_holds` | 決まらずに止めた回数がこれに達した後の停止で、続きの周りを全周で照合する。0 なら使わない | 拡大探索の後の姿勢補正が誤っていれば 0 |
+| `hold_enabled` | 走行を止める要求 (補正の前と、決まらないとき) を出すか。偽なら、補正は走りながらその場でかけ、決まらないときも止めずに照合を続ける ([motion_gate.md](./motion_gate.md#決まらないときの上限)) | 止まる回数より走行が途切れないことを優先するなら偽。偽にした後、走りながらの補正で `cmd_vel` が急に変わるなら、その大きさを記録で確かめる |
 
 ## conduct
 
@@ -253,7 +254,7 @@ AMCL 検証ゲート ([motion_gate.md](./motion_gate.md)、自己位置監視と
 | `slow_speed_mps` | 減速の速度の上限 [m/s] |
 | `table` | 自己位置状況 → 危険度 (`light`・`medium`・`heavy`) → 対処 (`normal`・`slow`)。書いた升目だけ既定に重ね、プロファイルで升目ごとに差し替えられる。正常の自己位置状況は書けない (正常では減速しない) |
 
-- 疑義・見えないから正常へは、AMCL 検証ゲートが地図照合で確かめ (`pose_confirmed`・`gate_opened`)、その後の自己位置監視の新しい判定がどれも異常でないときだけ戻る (地図が現場と食い違うと、照合は誤った姿勢も確かめるので、GNSS などとの食い違いが残る間は戻さない)。
+- 疑義・未観測から正常へは、AMCL 検証ゲートが地図照合で確かめ (`pose_confirmed`・`gate_opened`)、その後の自己位置監視の新しい判定 (重みが 0 でないもの) がどれも異常でないときだけ戻る (地図が現場と食い違うと、照合は誤った姿勢も確かめるので、GNSS などとの食い違いが残る間は戻さない)。重み 0 の判定 (収束の確認だけ・記録だけに使うもの) は見ない。
 
 ## sensor_sets
 

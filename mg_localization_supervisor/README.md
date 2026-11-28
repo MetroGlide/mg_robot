@@ -52,7 +52,7 @@ GNSS による初期化と自己位置監視ノードは、他のノードが立
 - `localization_monitor:=supervisor` では、watchdog の代わりに自己位置監視ノードだけを動かし、基本設定の自動復旧を使う。watchdog と並行して動かすときは、プロファイル `notify_only` になる (二重に再初期化しない)。
 - 設定は `supervisor_config`、プロファイルは `localization_profile` (既定は構成の値) で渡す。走行中は `ros2 service call /localization_supervisor_node/set_profile localization_supervisor_msgs/srv/SetProfile "{profile: gnss_fallback}"` で切り替えられる。
 - GNSS による初期化 (`gnss_amcl_initializer_node`)・watchdog・人による `/initialpose`・`/set_pose` は、外からの再初期化として扱う (状態を戻して猶予を置く)。
-- `localization_gate:=true` (既定は構成の値) で、自己位置監視ノードの中で AMCL 検証ゲート (`supervision.yaml` の `gate` 節) を使う。姿勢補正・AMCL 検証ゲート・一時停止・起動の直後の姿勢 (GNSS の周りの初期全周探索) を AMCL 検証ゲートが決め、自己位置監視の復旧も AMCL 検証ゲートの照合で決める (分担は [design.md](../localization_supervisor/doc/design.md#AMCL 検証ゲートを入れたとき))。初期化ノードと手動の初期姿勢の中継は起動しない。外からの `/initialpose` は、外からの再初期化ではなく、AMCL の飛びとして AMCL 検証ゲートが判定する。AMCL 検証ゲートの要求元は自己位置監視 (`supervisor`) だけになる。
+- `localization_gate:=true` (既定は構成の値) で、自己位置監視ノードの中で AMCL 検証ゲート (`supervision.yaml` の `gate` 節) を使う。姿勢補正・AMCL 検証ゲート・一時停止・起動の直後の姿勢 (GNSS の周りの初期全周探索) を AMCL 検証ゲートが決め、自己位置監視の復旧も AMCL 検証ゲートの照合で決める (分担は [design.md](../localization_supervisor/doc/design.md#amcl-検証ゲートを入れたとき))。初期化ノードと手動の初期姿勢の中継は起動しない。外からの `/initialpose` は、外からの再初期化ではなく、AMCL の飛びとして AMCL 検証ゲートが判定する。AMCL 検証ゲートの要求元は自己位置監視 (`supervisor`) だけになる。
 - `localization_gate:=observe` では、AMCL 検証ゲートは判定と照合だけをし、AMCL 検証ゲートを開けたまま、姿勢補正も止める要求も出さない。自己位置監視も通知だけになる (プロファイルが復旧を有効にしても)。初期化ノードと中継は起動する。構成 `observe` (watchdog と並走) で使う。
 - 診断 `localization_supervisor_node: localization` は、集約で `/Robot/Localization/Monitor`。watchdog と並行して動かすときは、watchdog の診断も同じ集約に入る (悪いほうのレベルになる)。Web UI の「自己位置」のタイルに、状態・疑わしい情報源・異常の判定・障害物の中かが出る。
 - シーケンサを通らないゴール (手動のゴール) は、自動復旧の一時停止 (`pause_request`) でも止まらない。
@@ -99,6 +99,7 @@ GNSS による初期化と自己位置監視ノードは、他のノードが立
 | `hypotheses` | 復旧の候補に、AMCL の粒子の仮説 (`hypotheses`) を足す。角で AMCL が誤った向きに収束した後も、正しい向きの粒子が少数残っていれば、その姿勢を候補にできる |
 | `gnss_fallback` | AMCL と GNSS が乖離したら GNSS で引き戻すだけの動作 (以前の watchdog と GNSS による初期化と同じ)。AMCL と GNSS の食い違いだけを、続けて異常だった回数で判断し、候補は精度の良い GNSS が続いたときの位置だけ。評価も除外も一時停止もしない |
 | `robust_recovery` | 止まったままでも確かめて戻り、決められなければ首を振って観測を増やす復旧 (下の「止まっているときの復旧」)。比べる構成 `supervised` で使う |
+| `continuous` | `robust_recovery` の後に重ね、自己位置の都合では減速も停止もしない (走行制約の表をすべて `normal`、停止要求を出さない、首振りをしない)。AMCL 検証ゲートの停止は `gate.settings.hold_enabled` で止める ([mg_navigation の localization.md](../mg_navigation/doc/localization.md#走り続ける-減速も短い停止もしない))。構成 `supervised` の既定 |
 | `fault_injection` | シナリオ試験で、`/initialpose` から自己位置推定をずらす故障を注入するとき。`/initialpose` を外からの再初期化として扱わない (`/set_pose` は扱う)。シナリオでは `localization_test_profile` で、比べるプロファイルの後に重ねる。実機では使わない |
 
 ### 自動復旧の構成
