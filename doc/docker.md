@@ -37,6 +37,7 @@ frontend-builder  node:20-slim。Web UI をビルドして dist/ だけを web-u
 - `simulation` ステージは、`mg_simulator_client` の依存を `vcs_import.py` で取り込み、`mg_simulation` / `sim_scenario_test` / `mg_scenario_test` / `mg_simulator_client` / `ros_tcp_endpoint` だけを追加でビルドする。
 - 実機向けの `runtime` と `develop` には Gazebo を含まない。
 - `simulation-pkgs` に、`kisak-mesa` の PPA を追加する手順がコメントアウトされている (現在は無効)。
+- apt を実行する層は、install の前に `apt-get upgrade` を実行する (`slam_gnss_2d/Dockerfile` も同じ)。ROS の deb パッケージは依存の版を指定しないため、ベースイメージや前段のキャッシュ層に入っている古いパッケージは install だけでは更新されない。その結果、新しく入れたパッケージと版が混ざる (例: `ros2bag` だけが新しく `rosbag2_py` が古いままで、`ros2 bag record` が動かない)。upgrade を先に実行し、層の時点で版を揃える。
 
 ## ビルド
 

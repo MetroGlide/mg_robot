@@ -3,7 +3,9 @@ ARG ROS_DISTRO=humble
 FROM ros:${ROS_DISTRO}-ros-base AS dev
 
 ARG DEBIAN_FRONTEND=noninteractive
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends \
     build-essential cmake git pkg-config \
     ros-${ROS_DISTRO}-gtsam \
     libnanoflann-dev \
