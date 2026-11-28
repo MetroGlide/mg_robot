@@ -36,7 +36,7 @@
 `core/supervisor.py` の `Supervisor.step(snapshot)` が、判定から安全の信号までを行い、推定器や周りへの働きかけを指示 (`Directive`: `isolate`・`reinit`・`restore`) として返す。ノードもオフライン評価も、これを呼ぶ。
 指示を実行するのは ROS 側 (再初期化の送り先と出力部。ノード)。中核は何も送らない。
 周期の初めに、判定が使う地図が替わっていないかを見る (後述)。状態のメッセージと診断の中身は、周期の結果から `core/status.py` で作る。
-AMCL 検証ゲートを入れたときは、AMCL 検証ゲートの周期で `step(snapshot, 照合の結果)` を呼び、AMCL 検証ゲートの結果 (姿勢補正・一時停止・照合の依頼) も返す ([AMCL 検証ゲートを入れたとき](#AMCL 検証ゲートを入れたとき))。
+AMCL 検証ゲートを入れたときは、AMCL 検証ゲートの周期で `step(snapshot, 照合の結果)` を呼び、AMCL 検証ゲートの結果 (姿勢補正・一時停止・照合の依頼) も返す ([AMCL 検証ゲートを入れたとき](#amcl-検証ゲートを入れたとき))。
 
 ## 情報源
 
@@ -234,4 +234,4 @@ ros2 run localization_supervisor offline_runner.py --config <設定> \
 
 `localization_supervisor_node` (`ros/supervisor_node.py`) は、設定ファイルの入力のアダプタで購読し、周期ごとに `Supervisor` を回して、状態・診断・イベントを出し、指示を再初期化の送り先と出力部に渡す ([supervisor_node.md](./supervisor_node.md))。
 
-AMCL 検証ゲート (`core/motion_gate.py`) は、自己位置監視ノードの中で同じ入力と判定の部品を使い、推定器の姿勢を融合に入れる前に確かめる ([motion_gate.md](./motion_gate.md)、[AMCL 検証ゲートを入れたとき](#AMCL 検証ゲートを入れたとき))。
+AMCL 検証ゲート (`core/motion_gate.py`) は、自己位置監視ノードの中で同じ入力と判定の部品を使い、推定器の姿勢を融合に入れる前に確かめる ([motion_gate.md](./motion_gate.md)、[AMCL 検証ゲートを入れたとき](#amcl-検証ゲートを入れたとき))。

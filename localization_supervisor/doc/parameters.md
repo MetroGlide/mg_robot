@@ -201,7 +201,7 @@ residuals:
 
 ## gate
 
-AMCL 検証ゲート ([motion_gate.md](./motion_gate.md)、自己位置監視との分担は [design.md](./design.md#AMCL 検証ゲートを入れたとき))。ノードのパラメータ `use_gate` で有効にする (`enabled` は書かない。オフライン評価は使わない)。判定と照合だけにするのはノードのパラメータ `gate_observe_only` (`observe_only` は書かない。このとき自己位置監視の `state_machine.recovery_enabled` も偽になる)。プロファイルでは変えられない。
+AMCL 検証ゲート ([motion_gate.md](./motion_gate.md)、自己位置監視との分担は [design.md](./design.md#amcl-検証ゲートを入れたとき))。ノードのパラメータ `use_gate` で有効にする (`enabled` は書かない。オフライン評価は使わない)。判定と照合だけにするのはノードのパラメータ `gate_observe_only` (`observe_only` は書かない。このとき自己位置監視の `state_machine.recovery_enabled` も偽になる)。プロファイルでは変えられない。
 
 | キー | 内容 |
 | :--- | :--- |
