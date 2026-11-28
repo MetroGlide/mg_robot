@@ -11,11 +11,12 @@
 #   BAG              評価に使う rosbag
 #   MAP_YAML         AMCL に使う地図 (map.yaml)
 #   GNSS_TRANSFORM   地図の gnss_transform.yaml
-#   GT_DIR           評価 bag の SLAM 出力 (pose_graph.json / gnss_transform.yaml)。真値
 #   VARIANT_DIR      変種のパラメータ置き場 (ekf_global.yaml / nav2_params.yaml / nav_bridge.yaml /
 #                    wheel_odom_corrector.yaml)
 #   OUT_DIR          出力先
 # 任意の環境変数:
+#   GT_DIR           評価 bag の SLAM 出力 (pose_graph.json / gnss_transform.yaml)。真値。INIT_MODE=gt では必須。
+#                    無ければ真値なしの指標だけを評価する
 #   MAP_GT_DIR       地図を作った走行の SLAM 出力 (別走行を評価するとき)
 #   FAULTS           故障定義 YAML (tools/datasets/localization/faults/)。センサ入力に故障を注入する
 #   RUNS             繰り返す回数 (既定 1)
@@ -47,7 +48,8 @@ if [ "${BUILD_ONLY:-false}" = "true" ]; then
   exit 0
 fi
 
-: "${BAG:?}" "${MAP_YAML:?}" "${GNSS_TRANSFORM:?}" "${GT_DIR:?}" "${VARIANT_DIR:?}" "${OUT_DIR:?}"
+: "${BAG:?}" "${MAP_YAML:?}" "${GNSS_TRANSFORM:?}" "${VARIANT_DIR:?}" "${OUT_DIR:?}"
+GT_DIR="${GT_DIR:-}"
 MAP_GT_DIR="${MAP_GT_DIR:-}"
 FAULTS="${FAULTS:-}"
 RUNS="${RUNS:-1}"
@@ -57,6 +59,10 @@ START_OFFSET="${START_OFFSET:-0}"
 DURATION="${DURATION:-0}"
 INIT_MODE="${INIT_MODE:-gt}"
 EVAL_SKIP="${EVAL_SKIP:-10}"
+if [ "$INIT_MODE" = "gt" ] && [ -z "$GT_DIR" ]; then
+  echo "エラー: 真値 (GT_DIR) のないデータセットは、GNSS による初期化 (INIT_MODE=gnss) で再生してください。" >&2
+  exit 1
+fi
 # 真値を初期姿勢に与えるときは、GNSS による初期化と監視ノードを止めて推定そのものを見る。
 # gnss のときは、実機と同じく初期化ノードと監視ノードを動かす
 if [ "$INIT_MODE" = "gt" ]; then
@@ -220,8 +226,8 @@ run_once() {
   # 初期姿勢を与える場合は、その直後の過渡を評価から除く (gnss なら初期化も含めて評価する)
   local eval_start=0
   [ "$INIT_MODE" = "gt" ] && eval_start="$EVAL_SKIP"
-  local eval_args=("$run_dir/output" --gt-dir "$GT_DIR" --start "$eval_start"
-                   -o "$run_dir/eval_localization.json")
+  local eval_args=("$run_dir/output" --start "$eval_start" -o "$run_dir/eval_localization.json")
+  [ -n "$GT_DIR" ] && eval_args+=(--gt-dir "$GT_DIR")
   [ -n "$MAP_GT_DIR" ] && eval_args+=(--map-gt-dir "$MAP_GT_DIR")
   [ -n "$FAULTS" ] && eval_args+=(--faults "$FAULTS")
   # この関数は until の条件として呼ばれ set -e が効かないため、失敗を明示的に検出する
