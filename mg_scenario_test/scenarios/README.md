@@ -60,6 +60,7 @@ scenarios/
 | `narrow_corridor_blocked` | 通れない幅 (0.5m) の狭い回廊へ経路を引かず、壁の外側を迂回して到達する。壁に接触しない (`obstacle_clearance`) |
 | `long_detour_rejected` | 計画用地図にだけある南北の長い壁 (`data/detour_wall/planning.yaml`。ウェアハウスの計画用地図の x=2〜3 を南端から北の棚の帯まで進入禁止にし、y=-1.25〜1.25 だけ通路として開けたもので、`tools/scripts/add_keepout_to_map.py` で作る) の通路を箱で塞ぐと、建物の反対側を回る約 50m の迂回路を `CommitPath` の遠回りの上限で棄却し、乗らずに待つ (「いまの活動」に `detour_rejected` が出る)。最初の引き直しで迂回路に乗らなかったあと、リカバリーを首振りまで何周かくり返すのを待ってから箱を除くと、通路を通って到達する。棄却した迂回路も planner_server が `/plan` に配信する (RViz の `Plan Candidate` で見える。Web UI と RViz の `Path` は採用した経路 `/navigation/committed_path` を出すので、迂回路は出ない)。計画用地図を `stack_args` で差し替えるので attach では使えない。物理的な壁だけではセンサで見えた範囲しか地図に載らず、経路が少しずつ延びるだけで棄却まで至らないため、壁は計画用地図に置く |
 | `dynamic_avoid` | 横切る歩行者 (0.6m/s) に、ロボット自身の動きで接触せず (`obstacle_clearance`) 到達する |
+| `path_switch_cone_ahead`、`path_switch_crossing_far` | 経路の切り替えの保留 (`CommitPath` の `switch_hold_time`) の確認用。正面のコーン 1 本 (左右の振れ) と、約 3 m 先を右から左へ横切る歩行者 (追いかけ) で、接触せずに到達する。経路の切り替えの回数と横へのずれは合否にせず、記録 (`record_topics` の `/navigation/committed_path`、イベント `evt=nav.path_switch_*`) から見る。効果は、BT の XML の `switch_hold_time` を `0` にしたコミットと、同じシナリオを `tools/scripts/measure_snapshot.sh` で流して比べる |
 
 壁を 1 枚だけ置くと、コストマップにはセンサで見えた範囲しか載らないので、見えている端を回る経路が引けて迂回し、リカバリーに入らないことがある。リカバリーを確かめるシナリオでは、ロボットを囲い込んで計画を必ず失敗させる。
 

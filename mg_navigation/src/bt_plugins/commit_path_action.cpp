@@ -30,6 +30,13 @@ BT::NodeStatus CommitPathAction::tick()
   getInput("max_detour_ratio", max_detour_ratio);
   double max_detour_margin = 10.0;
   getInput("max_detour_margin", max_detour_margin);
+  PathSwitchHoldOptions hold_options;
+  getInput("switch_hold_time", hold_options.hold_time);
+  getInput("same_route_distance", hold_options.same_route_distance);
+  getInput("route_compare_distance", hold_options.compare_distance);
+  getInput("switch_shorter_margin", hold_options.shorter_margin);
+  getInput("max_path_deviation", hold_options.max_deviation);
+  getInput("switch_reset_gap", hold_options.reset_gap);
 
   // まだ書かれていないキーは空の経路として扱う
   nav_msgs::msg::Path candidate;
@@ -42,6 +49,20 @@ BT::NodeStatus CommitPathAction::tick()
     const auto detour = checkDetour(candidate, goal, max_detour_ratio, max_detour_margin);
     reporter_->reportDetour(detour);
     if (detour.exceeded) {
+      candidate = nav_msgs::msg::Path();
+    }
+  }
+
+  // 今の経路と候補がどちらもゴールに届くとき、別のルートへの切り替えを保留できる。
+  // 保留した候補は採用しない (今の経路を保つ)
+  if (hold_options.hold_time > 0.0 &&
+    pathReachesGoal(candidate, goal, goal_tolerance) &&
+    pathReachesGoal(current, goal, goal_tolerance))
+  {
+    const auto decision = switch_hold_.decide(
+      candidate, current, node_->now().seconds(), hold_options);
+    reporter_->reportSwitchHold(decision);
+    if (!decision.adopt()) {
       candidate = nav_msgs::msg::Path();
     }
   }

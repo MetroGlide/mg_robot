@@ -6,6 +6,7 @@
 #include "behaviortree_cpp_v3/action_node.h"
 #include "geometry_msgs/msg/pose_stamped.hpp"
 #include "mg_navigation/bt_plugins/commit_path_reporter.hpp"
+#include "mg_navigation/bt_plugins/path_switch_hold.hpp"
 #include "nav_msgs/msg/path.hpp"
 #include "rclcpp/rclcpp.hpp"
 
@@ -26,6 +27,11 @@ namespace bt_plugins
 // - そうでなく、今の path の終点が goal に届いていれば、path をそのままにして SUCCESS
 // - どちらでもなければ (別のゴールへの経路しかない)、path を空にして FAILURE。
 //   古いゴールへの経路を追従し続けて、そこで到着と報告するのを防ぐ
+//
+// - switch_hold_time が正なら、さらに切り替えの保留 (ヒステリシス) をかける。候補と今の経路が
+//   どちらもゴールに届くとき、別のルートの候補は、明確に短いか、候補どうしが同じルートのまま
+//   switch_hold_time 以上出続けるまで採用せず、今の path を保って SUCCESS を返す
+//   (判定は PathSwitchHold)。定期の再計画だけで使い、ゴールの更新やリカバリーでは使わない
 //
 // 判定の結果と、採用した経路 (candidate を採用したときと、path を空にしたとき) は、
 // 同じ木の CommitPath で共有する CommitPathReporter が配信する。
@@ -51,12 +57,29 @@ public:
         "Reject a candidate longer than ratio * straight distance + margin. 0 disables"),
       BT::InputPort<double>(
         "max_detour_margin", 10.0, "Margin [m] added to the detour limit"),
+      BT::InputPort<double>(
+        "switch_hold_time", 0.0,
+        "Adopt a candidate on another route only after it persists this long [s]. 0 disables"),
+      BT::InputPort<double>(
+        "same_route_distance", 0.4, "Max lateral distance [m] between paths on the same route"),
+      BT::InputPort<double>(
+        "route_compare_distance", 5.0, "Length [m] from the start compared between routes"),
+      BT::InputPort<double>(
+        "switch_shorter_margin", 0.5,
+        "Adopt another route at once if it is shorter than the rest of the path by this [m]"),
+      BT::InputPort<double>(
+        "max_path_deviation", 0.5,
+        "Adopt at once if the robot is farther than this [m] from the current path"),
+      BT::InputPort<double>(
+        "switch_reset_gap", 2.5,
+        "Restart holding if decisions are apart longer than this [s]"),
     };
   }
 
 private:
   rclcpp::Node::SharedPtr node_;
   std::shared_ptr<CommitPathReporter> reporter_;
+  PathSwitchHold switch_hold_;
 };
 
 }  // namespace bt_plugins

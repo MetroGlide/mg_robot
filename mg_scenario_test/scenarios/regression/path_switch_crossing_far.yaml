@@ -1,0 +1,51 @@
+version: "2.0"
+name: path_switch_crossing_far
+description: >
+  ロボットの約 3 m 先を、歩行者 (0.6m/s) が右から左へ横切る。経路の近くが塞がって再計画を止める範囲
+  (IsPathBlocked) より先なので、定期の再計画が歩行者を避ける経路を引き、歩行者の進む向き (左) へ迂回し
+  続けやすい (追いかけ)。CommitPath の切り替えの保留 (switch_hold_time) の確認用で、到達と接触だけを合否にし、
+  経路の切り替えと横へのずれは記録 (record_topics) から見る。
+profile: mg01
+world: warehouse
+# 歩行者は set_pose で動かすので物理的に押し返されず、ロボットを通り抜ける (dynamic_avoid と同じ)
+tags: [dynamic_obstacle, path_switch, nav2_goals]
+seed: 1
+
+record_topics: [/sim_scenario_test/entity_poses, /navigation/committed_path, /plan, /cmd_vel, /odom, /rosout]
+
+obstacles:
+  pedestrian:
+    model:
+      type: primitive
+      shape: cylinder
+      size: { radius: 0.25, length: 1.7 }
+      static: true
+
+setup:
+  - respawn: { pose: { x: 0.0, y: 0.0, yaw: 0.0 }, settle_sec: 3.0 }
+  # 歩行者は走行範囲から離れた待避位置に置き、横切る時に teleport で出す
+  - spawn: { obstacle: pedestrian, pose: { frame: map, x: -30.0, y: -30.0, z: 0.85 } }
+
+run:
+  nav2_goals:
+    behavior_tree: "pkg://mg_waypoint_navigation/behavior_trees/mg_navigate_to_pose.xml"
+    goals:
+      - pose: { x: 8.0, y: 0.0, yaw: 0.0 }
+
+timeline:
+  # 歩行者が進路の中央に来るとき、ロボットは約 3 m 手前にいる (巡航 0.6m/s のとき)
+  - name: pedestrian_crosses
+    when: { robot_near: { x: 1.0, y: 0.0, radius: 0.5 } }
+    do:
+      - teleport: { entity: pedestrian, pose: { frame: map, x: 5.5, y: -1.5, z: 0.85 } }
+      - move_obstacle:
+          obstacle: pedestrian
+          to: { frame: map, x: 5.5, y: 3.0, z: 0.85 }
+          speed: 0.6
+
+monitors:
+  - obstacle_clearance: { obstacles: [pedestrian], min_clearance: 0.0 }
+
+expect:
+  - reached_all
+  - time_limit: { sec: 120 }

@@ -19,7 +19,11 @@
              経路の近くが塞がっている間は再計画しない (急に現れた障害物は、迂回せずにまず
              failure_tolerance の間待ち、居座ればリカバリーで迂回する)。
              Inverter と IsPathBlocked の行を外すと、迂回路があれば待たずにすぐ乗る動きになる
-             (リカバリーはそのまま使える) -->
+             (リカバリーはそのまま使える)。
+             CommitPath の switch_hold_time は、今と別のルート (コーンの反対側、横切る人を避ける側) の候補を、
+             同じルートのまま出続けるまで採用しない時間 [s]。長いほど振れと追いかけが減るが、遠くで見つけた
+             静止物への迂回が遅れ、止まってリカバリーで迂回することが増える。0 にすると、すぐ乗る従来の動きに戻る。
+             ゴールの更新とリカバリーの CommitPath には付けない (付けると塞がった経路を保ってしまう) -->
         <RateController hz="1.0">
           <ForceSuccess>
             <Sequence name="ReplanPath">
@@ -27,7 +31,8 @@
                 <IsPathBlocked path="{path}"/>
               </Inverter>
               <ComputePathToPose goal="{goal}" path="{candidate_path}" planner_id="GridBased"/>
-              <CommitPath candidate="{candidate_path}" goal="{goal}" path="{path}"/>
+              <CommitPath candidate="{candidate_path}" goal="{goal}" path="{path}"
+                          switch_hold_time="3.0"/>
             </Sequence>
           </ForceSuccess>
         </RateController>

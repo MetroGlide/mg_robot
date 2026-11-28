@@ -65,6 +65,24 @@ void CommitPathReporter::reportDetour(const DetourCheck & detour)
   }
 }
 
+void CommitPathReporter::reportSwitchHold(const PathSwitchDecision & decision)
+{
+  if (decision.hold_ended) {
+    RCLCPP_INFO(
+      node_->get_logger(),
+      "evt=nav.path_switch_resolved result=%s held_sec=%.1f alternatives=%d",
+      decision.hold_interrupted ? "interrupted" : toString(decision.result),
+      decision.ended_held_duration, decision.ended_alternatives);
+  }
+  if (decision.hold_started) {
+    RCLCPP_INFO(
+      node_->get_logger(),
+      "evt=nav.path_switch_held route_difference=%.2f candidate_length=%.1f "
+      "remaining_length=%.1f",
+      decision.route_difference, decision.candidate_length, decision.remaining_length);
+  }
+}
+
 void CommitPathReporter::publishCommittedPath(const nav_msgs::msg::Path & path)
 {
   committed_pub_->publish(path);
