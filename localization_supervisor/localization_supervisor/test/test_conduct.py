@@ -9,6 +9,7 @@ from localization_supervisor.core.conduct import (
 from localization_supervisor.core.config import ConfigError, parse_config
 from localization_supervisor.core.grid import OccupancyMap
 from localization_supervisor.core.safety import FootprintChecker, SafetyConfig
+from localization_supervisor.core.supervisor import Supervisor
 
 from test_supervisor_gate import RAW, Sim
 
@@ -151,6 +152,22 @@ def test_a_confirmation_while_gnss_still_disagrees_does_not_return_to_normal():
     results = sim.run(10.0)
     assert sim.events('gate_opened') or sim.events('pose_confirmed')
     assert results[-1].conduct.situation != Situation.NORMAL
+
+
+def test_a_profile_switch_changes_the_conduct_table():
+    """起動の後にプロファイルを重ねても (ノードは起動時に set_profile で重ねる)、走行制約の表はプロファイルの値になる。"""
+    calm = {'conduct': {'table': {s: {'light': 'normal', 'medium': 'normal', 'heavy': 'normal'}
+                                  for s in ('uninitialized', 'suspect', 'undecided', 'unobserved', 'recovering')}}}
+    raw = _raw_with_conduct()
+    sim = Sim(raw)
+    sim.supervisor = Supervisor(parse_config(raw, profiles={'calm': calm}))
+    sim.supervisor.set_profile('calm')
+    sim.run(18.0)
+    sim.amcl_offset = (1.5, 0.0, 0.0)
+    sim.ekf_offset = (0.3, 0.0, 0.0)
+    results = sim.run(8.0)
+    assert any(r.conduct.situation != Situation.NORMAL for r in results)
+    assert all(r.conduct.speed_limit_mps == 0.0 for r in results)
 
 
 def test_supervisor_without_recovery_does_not_slow():
