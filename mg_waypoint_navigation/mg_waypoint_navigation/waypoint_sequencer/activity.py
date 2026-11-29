@@ -171,7 +171,7 @@ class Activity:
     remaining: float = -1.0
     # 同じ code の中の区別 (変化の判定だけに使い、配信しない)。リカバリーの回と段階
     variant: str = ''
-    # 走行中のゴールのナビゲーションモード (normal / queue_wait / default)。
+    # 走行中のゴールのナビゲーションモード (normal / queue_wait / keep_moving / default)。
     # シーケンサのゴールを走行していない・シーケンサを通らないゴール (BT が分からない) では空
     navigation_mode: str = ''
 

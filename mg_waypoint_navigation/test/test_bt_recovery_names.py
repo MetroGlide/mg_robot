@@ -11,7 +11,7 @@ import pytest
 from mg_waypoint_navigation.waypoint_sequencer.activity import RECOVERY_NODE_NAMES
 from mg_waypoint_navigation.waypoint_sequencer.bt_progress import (
     CHILD_FAILURE_TEXTS,
-    PATH_BLOCKED_NODE,
+    PATH_BLOCKED_NODES,
     RECOVERY_ROOT_NODE,
 )
 
@@ -75,9 +75,28 @@ def test_stage_children_have_failure_text(path):
     assert not unknown, f'段階の結果の表 (CHILD_FAILURE_TEXTS) にない BT ノード: {sorted(unknown)}'
 
 
-def test_path_blocked_node_in_main_bt():
-    path = os.path.join(_BT_DIR, 'mg_navigate_to_pose.xml')
-    root = ET.parse(path).getroot()
+def _replan_path_blocked(name):
+    """定期の再計画 (ReplanPath) の中の IsPathBlocked と、それを直接含む要素の組。"""
+    root = ET.parse(os.path.join(_BT_DIR, name)).getroot()
     replan = next(e for e in root.iter() if e.attrib.get('name') == 'ReplanPath')
-    assert any(e.tag == 'IsPathBlocked' and e.attrib.get('name') == PATH_BLOCKED_NODE
-               for e in replan.iter())
+    return [(child, parent) for parent in replan.iter() for child in parent
+            if child.tag == 'IsPathBlocked']
+
+
+@pytest.mark.parametrize('name,gated', [
+    ('mg_navigate_to_pose.xml', True),
+    ('mg_navigate_to_pose_keep_moving.xml', False),
+])
+def test_path_blocked_node_in_periodic_replanning(name, gated):
+    # 通常の BT は塞がっている間は再計画を止め (Inverter)、keep_moving の BT は止めない (ForceSuccess)
+    found = _replan_path_blocked(name)
+    assert len(found) == 1
+    node, parent = found[0]
+    assert node.attrib.get('name') in PATH_BLOCKED_NODES
+    assert parent.tag == ('Inverter' if gated else 'ForceSuccess')
+
+
+def test_keep_moving_does_not_back_up():
+    # 横断歩道などで、後ろから来る人や車の側へ下がらない
+    root = ET.parse(os.path.join(_BT_DIR, 'mg_navigate_to_pose_keep_moving.xml')).getroot()
+    assert not any(e.tag == 'BackUp' for e in root.iter())

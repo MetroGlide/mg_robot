@@ -22,6 +22,7 @@ STATUS_ABORTED = 6
 
 BT_NORMAL = "normal.xml"
 BT_QUEUE_WAIT = "queue_wait.xml"
+BT_KEEP_MOVING = "keep_moving.xml"
 
 
 def _point(x, y):
@@ -81,6 +82,7 @@ def env():
     node = MagicMock()
     node.get_clock.return_value.now.return_value.nanoseconds = 0
     params = {"bt_xml_normal": BT_NORMAL, "bt_xml_queue_wait": BT_QUEUE_WAIT,
+              "bt_xml_keep_moving": BT_KEEP_MOVING,
               "plan_goal_match_tolerance": 0.6}
     node.declare_parameter.side_effect = lambda name, default: SimpleNamespace(
         value=params.get(name, default))
@@ -143,6 +145,7 @@ def _finish(result_future, status):
 def test_behavior_tree_for_each_mode(env):
     assert env.nav.behavior_tree_for("normal") == BT_NORMAL
     assert env.nav.behavior_tree_for("queue_wait") == BT_QUEUE_WAIT
+    assert env.nav.behavior_tree_for("keep_moving") == BT_KEEP_MOVING
     # default は BT を指定せず、Nav2 の既定の BT に任せる
     assert env.nav.behavior_tree_for("default") == ""
 

@@ -15,8 +15,9 @@ from typing import Dict, FrozenSet, Hashable, List, Optional, Tuple
 
 # リカバリーの全体 (ReactiveFallback)。RUNNING になるたびに 1 回と数える
 RECOVERY_ROOT_NODE = 'RecoveryFallback'
-# 定期の再計画の前で、経路が塞がっているかを見る IsPathBlocked の名前
-PATH_BLOCKED_NODE = 'HoldReplanWhileBlocked'
+# 定期の再計画の前で、経路が塞がっているかを見る IsPathBlocked の名前。
+# 通常の BT は塞がっている間は再計画を止め (Hold...)、keep_moving の BT は止めずに観測だけする (Observe...)
+PATH_BLOCKED_NODES = frozenset({'HoldReplanWhileBlocked', 'ObservePathBlocked'})
 
 _RUNNING = 'RUNNING'
 _SUCCESS = 'SUCCESS'
@@ -77,7 +78,7 @@ class BtProgressTracker:
         self._path_blocked = False
 
     def on_event(self, node_name: str, status: str) -> None:
-        if node_name == PATH_BLOCKED_NODE:
+        if node_name in PATH_BLOCKED_NODES:
             if status in (_SUCCESS, _FAILURE):
                 self._path_blocked = status == _SUCCESS
             return
