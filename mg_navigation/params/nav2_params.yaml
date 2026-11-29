@@ -351,8 +351,8 @@ global_costmap:
   global_costmap:
     ros__parameters:
       map_topic: /planning_map
-      update_frequency: 1.0
-      publish_frequency: 1.0
+      update_frequency: 2.0
+      publish_frequency: 2.0
       global_frame: map
       robot_base_frame: base_footprint
       use_sim_time: False
