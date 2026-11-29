@@ -29,6 +29,7 @@ def test_valid_file(tmp_path):
             {"type": "service", "service": "/foo",
              "srv_module": "std_srvs.srv", "srv_class": "SetBool"},
             {"type": "set_navigation_mode", "mode": "queue_wait"},
+            {"type": "set_navigation_mode", "mode": "keep_moving"},
         ]},
         {"index": 0, "pose": _pose()},
     ])

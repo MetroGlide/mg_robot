@@ -84,17 +84,18 @@ YAML (v2.0)。各ウェイポイントの位置と、到達時のアクション
 | :--- | :--- |
 | `behavior_trees/mg_navigate_to_pose.xml` | 通常。前方の障害物では止まって待ち、居座れば引き直し・コストマップのクリア・短い後退・首振りを順に試して回復する |
 | `behavior_trees/mg_navigate_to_pose_queue_wait.xml` | `queue_wait`。回避動作をせず、待つだけ (列に詰める動作用) |
+| `behavior_trees/mg_navigate_to_pose_keep_moving.xml` | `keep_moving`。止まると危険な区間 (横断歩道など) 用。障害物の前で待たずに迂回し、リカバリーで後退しない。それ以外は通常と同じ |
 
 `mg_navigation/params/nav2_params.yaml` の `plugin_lib_names` に、次が必要。
 
 - `nav2_goal_updated_controller_bt_node`: 通過点の走行で、ゴールの上書き直後に経路を計画し直すため
 - `mg_is_path_clear_condition_bt_node`、`mg_is_path_blocked_condition_bt_node`、`mg_commit_path_action_bt_node`: `mg_navigation` の BT プラグイン (`IsPathClear`、`IsPathBlocked`、`CommitPath`。[mg_navigation](../mg_navigation/README.md#bt-プラグイン))
 
-### 障害物に出会ったときの動き (両 BT 共通の考え方)
+### 障害物に出会ったときの動き (各 BT 共通の考え方)
 
-1. **待つ**: 前方に障害物があると、RPP (`FollowPath`) の衝突判定で止まり、`controller_server` の `failure_tolerance` まで待つ。経路の近くが塞がっている間は、定期的な再計画を止める (`IsPathBlocked`)。急に現れた障害物は、迂回路が引けても乗らずに待ち、消えればそのまま走り出す。居座ればリカバリーで迂回する。遠くの障害物は、定期的な再計画で滑らかに避ける。ただし normal の BT では、今と別のルート (コーンの反対側、横切る人を避ける側) の候補には、同じルートのまま `switch_hold_time` 出続けるまで乗らない (`CommitPath` の切り替えの保留)。左右の振れと、横切る人の追いかけを抑えるためで、その分、遠くの静止物への迂回が遅れ、止まってからリカバリーで迂回することが増える。`switch_hold_time="0"` で、すぐ乗る動きに戻る ([mg_navigation の文書](../mg_navigation/doc/bt_plugins.md#commitpath))。XML の定期的な再計画の `Inverter` と `IsPathBlocked` の行を外すと、待たずに迂回路へすぐ乗る動きになる (リカバリーはそのまま使える)
+1. **待つ**: 前方に障害物があると、RPP (`FollowPath`) の衝突判定で止まり、`controller_server` の `failure_tolerance` まで待つ。経路の近くが塞がっている間は、定期的な再計画を止める (`IsPathBlocked`)。急に現れた障害物は、迂回路が引けても乗らずに待ち、消えればそのまま走り出す。居座ればリカバリーで迂回する。遠くの障害物は、定期的な再計画で滑らかに避ける。ただし normal の BT では、今と別のルート (コーンの反対側、横切る人を避ける側) の候補には、同じルートのまま `switch_hold_time` 出続けるまで乗らない (`CommitPath` の切り替えの保留)。左右の振れと、横切る人の追いかけを抑えるためで、その分、遠くの静止物への迂回が遅れ、止まってからリカバリーで迂回することが増える。`switch_hold_time="0"` で、すぐ乗る動きに戻る ([mg_navigation の文書](../mg_navigation/doc/bt_plugins.md#commitpath))。XML の定期的な再計画の `Inverter` と `IsPathBlocked` の行を外すと、待たずに迂回路へすぐ乗る動きになる (リカバリーはそのまま使える)。この動きを区間ごとに使うのが keep_moving の BT (下記)
 2. **計画が失敗しても止めない**: 定期的な計画は `{candidate_path}` に書き、`CommitPath` が今のゴールへの経路のときだけ `{path}` に反映する。計画が失敗しても直前の経路で追従を続け、止まるかどうかは RPP の判定に任せる。ゴールが変わって新しいゴールへの経路がないときだけ、経路を捨ててリカバリーに入る (古いゴールで到着と報告しないため)
-3. **回避行動** (normal のみ): `failure_tolerance` の間待っても空かなければ `FollowPath` が失敗し、リカバリーに入る。1 回のリカバリーの中で次の段階を順に試し、どこかで引き直した経路が通れた時点で走行に戻る (角度・時間・距離・速度は BT の XML と `behavior_server` の設定)。UI の「いまの活動」と履歴には、何回目か・何段目か・それまでの段階の結果 (計画失敗、引き直した経路も塞がっている など) が出る ([リカバリーの段階と結果](./doc/architecture.md#リカバリーの段階と結果))
+3. **回避行動** (normal と keep_moving。keep_moving は下の段階 3 の後退を行わない): `failure_tolerance` の間待っても空かなければ `FollowPath` が失敗し、リカバリーに入る。1 回のリカバリーの中で次の段階を順に試し、どこかで引き直した経路が通れた時点で走行に戻る (角度・時間・距離・速度は BT の XML と `behavior_server` の設定)。UI の「いまの活動」と履歴には、何回目か・何段目か・それまでの段階の結果 (計画失敗、引き直した経路も塞がっている など) が出る ([リカバリーの段階と結果](./doc/architecture.md#リカバリーの段階と結果))
    0. ロボットが計画用地図の障害物 (進入禁止の領域) にめり込んでいれば (`FindFreeStart`)、自己位置監視に検証要求を出し、今の自己位置を確かめられたとき (`VerifyLocalization`) だけ、領域の外の最も近い位置を始点にして計画し、領域から出る。めり込んでいなければ、この段階は飛ばす。確かめられなければ自己位置の復旧に任せる。この段階を XML から外すと脱出しない
    1. 今のコストマップで引き直す
    2. コストマップをクリアし、作り直されるまで待ってから引き直す
@@ -104,6 +105,13 @@ YAML (v2.0)。各ウェイポイントの位置と、到達時のアクション
 
    「通れた」は、引き直した経路を `IsPathBlocked` (RPP と同じ判定。経路の向きへのその場の回転を含む) で確かめる。段階の間に RPP の待ちは挟まない。計画の失敗、塞がった経路、後退・首振りの衝突による中止は、どれも次の段階へ進む
 4. **空いたらすぐ戻る**: リカバリーの間、`IsPathClear` が「RPP が衝突判定なしで走り出せるか」を RPP と同等以上の基準で調べる。塞がっていた経路が空いた状態 (コストマップ複数枚、一定時間以上) になったら、回避行動の途中でも中断して走行に戻る。最初から空いている失敗 (スリップなど障害物以外が原因) では中断せず、回避行動を行う
+
+5. **待たずに迂回する区間** (keep_moving): 横断歩道の上など、止まって待つこと自体が危険な区間では、`set_navigation_mode` で `keep_moving` にする。normal との違いは次の 3 点で、それ以外 (計画・追従・リカバリーの段階と順序) は同じ
+   - 経路の近くが塞がっていても定期的な再計画を止めず、迂回路があれば止まらずに乗る。迂回路がなければ、normal と同じく RPP が止まって `failure_tolerance` まで待ち、リカバリーに入る。経路の近くに急に入った障害物には、迂回の経路が届くまで RPP が止まる
+   - `CommitPath` の `switch_hold_time` を normal とは別に置く (迂回先の振れと、横切る人の追いかけとの釣り合い)
+   - リカバリーで後退しない (後ろから来る人や車の側へ下がらない)
+
+   迂回に乗るまでの遅れは、global_costmap の更新 (`update_frequency`) と定期的な再計画 (BT の `RateController`) の周期で決まる。再計画をコストマップの更新より速くしても、新しい障害物は計画に反映されない。塞がりの観測 (`ObservePathBlocked`) は再計画を止めず、「いまの活動」の `path_blocked_wait` の判定にだけ使う
 
 注意:
 

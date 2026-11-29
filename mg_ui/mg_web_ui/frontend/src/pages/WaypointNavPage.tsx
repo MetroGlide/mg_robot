@@ -412,6 +412,10 @@ export default function WaypointNavPage({
                 のセンサ障害物レイヤーを無効にします。戻すときは Normal
                 でゴールを送るか、Nav2 を再起動してください。
               </li>
+              <li>
+                Keep moving: BT を keep_moving にし、global_costmap
+                のセンサ障害物レイヤーを有効にします。障害物の前で待たずに迂回し、後退しません。
+              </li>
               <li>シーケンスの走行中は拒否されます。</li>
             </ul>
             {interactionMode !== "none" && (

@@ -703,7 +703,7 @@ class TestSetNextIndex:
 # ---------------------------------------------------------------------------
 
 class TestManualGoal:
-    @pytest.mark.parametrize("mode", ["normal", "queue_wait", "default"])
+    @pytest.mark.parametrize("mode", ["normal", "queue_wait", "keep_moving", "default"])
     def test_goal_is_sent_as_a_stop_point_with_the_mode(self, env, mode):
         pose = MagicMock()
         result = env.fsm.navigate_to_pose(pose, mode)
@@ -796,6 +796,7 @@ class TestManualGoal:
     @pytest.mark.parametrize("mode,layers_enabled", [
         ("normal", True),
         ("queue_wait", False),
+        ("keep_moving", True),
     ])
     def test_costmap_layers_follow_the_mode_before_the_goal_is_sent(
             self, env, mode, layers_enabled):

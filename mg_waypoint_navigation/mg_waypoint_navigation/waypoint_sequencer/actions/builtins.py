@@ -49,12 +49,13 @@ class WaitTriggerAction(BaseAction):
 
 
 class SetNavigationModeAction(BaseAction):
-    """ナビゲーションモード（normal / queue_wait等）を切り替え、
+    """ナビゲーションモード（normal / queue_wait / keep_moving）を切り替え、
     必要なNav2パラメータ（global_costmapの障害物レイヤー等）を動的に変更する。"""
 
     def execute(self) -> None:
         mode = self._config.mode
-        # queue_waitの場合はグローバルコストマップの動的障害物を無視してパスを引かせる
+        # queue_waitの場合はグローバルコストマップの動的障害物を無視してパスを引かせる。
+        # keep_movingは障害物を迂回する経路を引くので、normalと同じく有効にする
         enabled = (mode != "queue_wait")
 
         ok, _ = self._costmap_switcher.set_global_obstacle_layers(enabled)

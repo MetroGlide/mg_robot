@@ -289,8 +289,8 @@ class WaypointSequencerFSM:
         シーケンスが走行中でないとき (IDLE / GOAL_REACHED / ERROR) で、pause 中でないときだけ受け付ける。
         手動ゴールの実行中は start() を拒否し、stop() でキャンセルする。
 
-        normal / queue_wait は、set_navigation_mode アクションと同じく BT と global_costmap の
-        センサ障害物層を切り替える (queue_wait で無効、normal で有効)。default は BT も層も変えない。
+        normal / queue_wait / keep_moving は、set_navigation_mode アクションと同じく BT と global_costmap の
+        センサ障害物層を切り替える (queue_wait で無効、normal と keep_moving で有効)。default は BT も層も変えない。
         戻すのは normal で送るか Nav2 の再起動で、ゴールの終了時には戻さない。
         """
         with self._lock:

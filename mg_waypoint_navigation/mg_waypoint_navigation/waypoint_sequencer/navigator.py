@@ -73,7 +73,7 @@ class WaypointNavigator:
         self._result_callback: Optional[Callable[[
             NavigationResult], None]] = None
         self._waypoint: Optional[Waypoint] = None
-        # 直近に送ったゴールのナビゲーションモード (normal / queue_wait / default)。まだ送っていなければ空
+        # 直近に送ったゴールのナビゲーションモード (normal / queue_wait / keep_moving / default)。まだ送っていなければ空
         self._navigation_mode: str = ""
         self._through_tolerance: Optional[float] = None
         self._send_time_ns: int = 0
@@ -99,6 +99,10 @@ class WaypointNavigator:
         self._bt_xml_queue_wait = node.declare_parameter(
             "bt_xml_queue_wait",
             share_dir + "/behavior_trees/mg_navigate_to_pose_queue_wait.xml"
+        ).value
+        self._bt_xml_keep_moving = node.declare_parameter(
+            "bt_xml_keep_moving",
+            share_dir + "/behavior_trees/mg_navigate_to_pose_keep_moving.xml"
         ).value
         # BT の CommitPath が採用した経路。planner_server の /plan は棄却した候補も含むので使わない
         self._plan_topic = node.declare_parameter(
@@ -187,6 +191,8 @@ class WaypointNavigator:
             return ""
         if navigation_mode == "queue_wait":
             return self._bt_xml_queue_wait
+        if navigation_mode == "keep_moving":
+            return self._bt_xml_keep_moving
         return self._bt_xml_normal
 
     def cancel(self) -> None:

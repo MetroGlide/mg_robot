@@ -18,7 +18,7 @@ ACTION_TYPES = (
     "wait_trigger",
     "set_navigation_mode",
 )
-NAVIGATION_MODES = ("normal", "queue_wait")
+NAVIGATION_MODES = ("normal", "queue_wait", "keep_moving")
 
 
 @dataclass

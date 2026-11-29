@@ -89,12 +89,13 @@ export function parseNavigationMode(data: string): NavigationModeInfo | null {
 }
 
 /** 手動の Nav2 Goal で使う BT。default は BT を指定せず、Nav2 の既定の BT に任せる。 */
-export type GoalBtMode = "default" | "normal" | "queue_wait";
+export type GoalBtMode = "default" | "normal" | "queue_wait" | "keep_moving";
 
 export const GOAL_BT_OPTIONS: { value: GoalBtMode; label: string }[] = [
   { value: "default", label: "Nav2 default" },
   { value: "normal", label: "Normal" },
   { value: "queue_wait", label: "Queue wait" },
+  { value: "keep_moving", label: "Keep moving" },
 ];
 
 export function isGoalBtMode(value: string): value is GoalBtMode {

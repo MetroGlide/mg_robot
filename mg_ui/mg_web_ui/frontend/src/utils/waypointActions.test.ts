@@ -92,16 +92,18 @@ describe("parseNavigationMode", () => {
 });
 
 describe("goal BT options", () => {
-  it("offers the three modes the sequencer accepts, Nav2 default first", () => {
+  it("offers the modes the sequencer accepts, Nav2 default first", () => {
     expect(GOAL_BT_OPTIONS.map((o) => o.value)).toEqual([
       "default",
       "normal",
       "queue_wait",
+      "keep_moving",
     ]);
   });
 
   it("recognizes only those modes", () => {
     expect(isGoalBtMode("queue_wait")).toBe(true);
+    expect(isGoalBtMode("keep_moving")).toBe(true);
     expect(isGoalBtMode("fast")).toBe(false);
     expect(isGoalBtMode("")).toBe(false);
   });

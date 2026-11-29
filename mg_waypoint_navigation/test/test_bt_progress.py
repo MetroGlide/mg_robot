@@ -2,10 +2,12 @@
 
 事象は実際の BT の順 (親の RUNNING が先、子の結果のあとに親の結果、止められたノードは IDLE) で並べる。
 """
+import pytest
+
 from mg_waypoint_navigation.waypoint_sequencer.activity import RECOVERY_NODE_NAMES
 from mg_waypoint_navigation.waypoint_sequencer.bt_progress import (
     BtProgressTracker,
-    PATH_BLOCKED_NODE,
+    PATH_BLOCKED_NODES,
     RECOVERY_ROOT_NODE,
     STAGE_HALTED_TEXT,
     STAGE_SUCCESS_TEXT,
@@ -168,28 +170,29 @@ class TestRecoveryProgress:
         assert tracker.progress.round == 1
 
 
+@pytest.mark.parametrize('blocked_node', sorted(PATH_BLOCKED_NODES))
 class TestPathBlocked:
-    def test_follows_latest_result_and_ignores_idle(self):
+    def test_follows_latest_result_and_ignores_idle(self, blocked_node):
         tracker = make_tracker()
         assert not tracker.path_blocked
-        feed(tracker, (PATH_BLOCKED_NODE, 'SUCCESS'), (PATH_BLOCKED_NODE, 'IDLE'))
+        feed(tracker, (blocked_node, 'SUCCESS'), (blocked_node, 'IDLE'))
         assert tracker.path_blocked
-        feed(tracker, (PATH_BLOCKED_NODE, 'FAILURE'), (PATH_BLOCKED_NODE, 'IDLE'))
+        feed(tracker, (blocked_node, 'FAILURE'), (blocked_node, 'IDLE'))
         assert not tracker.path_blocked
 
-    def test_other_is_path_blocked_is_ignored(self):
+    def test_other_is_path_blocked_is_ignored(self, blocked_node):
         tracker = make_tracker()
         feed(tracker, ('IsPathBlocked', 'SUCCESS'))
         assert not tracker.path_blocked
 
-    def test_cleared_when_recovery_starts(self):
+    def test_cleared_when_recovery_starts(self, blocked_node):
         tracker = make_tracker()
-        feed(tracker, (PATH_BLOCKED_NODE, 'SUCCESS'))
+        feed(tracker, (blocked_node, 'SUCCESS'))
         start_round(tracker)
         assert not tracker.path_blocked
 
-    def test_cleared_when_not_driving(self):
+    def test_cleared_when_not_driving(self, blocked_node):
         tracker = make_tracker()
-        feed(tracker, (PATH_BLOCKED_NODE, 'SUCCESS'))
+        feed(tracker, (blocked_node, 'SUCCESS'))
         tracker.clear()
         assert not tracker.path_blocked
