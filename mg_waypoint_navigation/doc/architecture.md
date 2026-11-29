@@ -40,6 +40,7 @@ mg_waypoint_navigation/
   behavior_trees/
     mg_navigate_to_pose.xml             # 通常時。FollowPath失敗時にSpin/ClearCostmap/Wait/BackUpのリカバリーを1段階ずつ行い、空けばIsPathClearで中断する
     mg_navigate_to_pose_queue_wait.xml  # queue_waitモード。回避動作なしでWaitのみ（列に詰める動作用）
+    mg_navigate_to_pose_keep_moving.xml # keep_movingモード。障害物の前で待たずに迂回し、後退しない（横断歩道など用）
   rviz/
     waypoint_editor.rviz
   doc/
@@ -88,11 +89,12 @@ graph TD
 - **急な動的障害物への即時停止**: `mg_navigation`の`collision_monitor`（`nav2_collision_monitor`）が`cmd_vel_nav`→`cmd_vel_collision`に介入し、`PolygonStop`（速度即ゼロ）、`PolygonSlowdown`（減速）、`PolygonApproach`（時間投影による連続減速）で低遅延に止まる・減速する。障害物を主に避けるのは、RPP（`FollowPath`）自身のコストマップベース衝突チェック（`use_collision_detection`）で、`collision_monitor`はその後ろ盾（[衝突の防止](../../mg_navigation/doc/costmap_and_collision.md#衝突の防止-collision_monitor)）。
 - **一定時間待つ**: RPPが前方の障害物で止まると、`controller_server`の`failure_tolerance`の間は速度0で待ち、超えると`FollowPath`アクションを失敗させる。`progress_checker`（`movement_time_allowance`）は詰まりの検知で、待っている途中に障害物が去ったときに再開が間に合うよう、`failure_tolerance`より長くしてある（[mg_navigation](../../mg_navigation/doc/architecture.md)）。これらは`controller_server`単一インスタンスの共有設定のため、衝突対応専用ではなく下記`queue_wait`モードのFollowPathにも同じ値が効く点に注意。
 - **計画の失敗では止めない**: 定期的な経路の計画が失敗しても、`CommitPath`（`mg_navigation`のBTプラグイン）が直前の経路を保つので、止まるかどうかはRPPの衝突判定で決まる。新しいゴールへの経路がないときだけ、経路を捨ててリカバリーに入る。
-- **解消しなければ回避行動**: 上記の失敗をトリガーに、`mg_navigate_to_pose.xml`の`RecoveryNode`のリカバリーが発火する。1回のリカバリーの中で段階（自己位置が信頼できるときだけ、計画用地図の進入禁止の領域にめり込んでいれば領域の外から計画して脱出 → 引き直し → コストマップのクリアと引き直し → 実在の障害物で塞がっているときだけゆっくり短い後退と引き直し → ゆっくり首振りと引き直し → 待機）を`Fallback`で順に試し、引き直した経路が`IsPathBlocked`で塞がっていなければ、その時点で走行に戻る。試行回数は実質無制限で、詰まりは診断`waypoint_sequencer_node: progress`で知らせる。首振り・後退は`behavior_server`が担当し、`collision_monitor`を経由せず`cmd_vel`に直接publishするため、その間の安全性は`behavior_server`自身のローカルコストマップベースの衝突チェックに委ねられる。段階の順序の理由と既知の制約は[README](../README.md#障害物に出会ったときの動き-両-bt-共通の考え方)。
+- **解消しなければ回避行動**: 上記の失敗をトリガーに、`mg_navigate_to_pose.xml`の`RecoveryNode`のリカバリーが発火する。1回のリカバリーの中で段階（自己位置が信頼できるときだけ、計画用地図の進入禁止の領域にめり込んでいれば領域の外から計画して脱出 → 引き直し → コストマップのクリアと引き直し → 実在の障害物で塞がっているときだけゆっくり短い後退と引き直し → ゆっくり首振りと引き直し → 待機）を`Fallback`で順に試し、引き直した経路が`IsPathBlocked`で塞がっていなければ、その時点で走行に戻る。試行回数は実質無制限で、詰まりは診断`waypoint_sequencer_node: progress`で知らせる。首振り・後退は`behavior_server`が担当し、`collision_monitor`を経由せず`cmd_vel`に直接publishするため、その間の安全性は`behavior_server`自身のローカルコストマップベースの衝突チェックに委ねられる。段階の順序の理由と既知の制約は[README](../README.md#障害物に出会ったときの動き-各-bt-共通の考え方)。
 - **まず待つ**: 定期的な再計画の先頭で`IsPathBlocked`（`mg_navigation`のBTプラグイン）が経路の近くの塞がりを調べ、塞がっている間は再計画しない。急に現れた障害物の前では、迂回せずに`failure_tolerance`の間待つ。待ち時間を計画の周期で決めないので、ばらつかない。
-- **空いたらすぐ走行へ戻る**: リカバリーの間は`IsPathClear`（`mg_navigation`のBTプラグイン）が、RPPが衝突判定なしで走り出せるかをRPPと同等以上の基準で調べ、塞がっていた経路が空いたら回避行動を中断して走行に戻る。詳細は[README](../README.md#障害物に出会ったときの動き-両-bt-共通の考え方)。
+- **空いたらすぐ走行へ戻る**: リカバリーの間は`IsPathClear`（`mg_navigation`のBTプラグイン）が、RPPが衝突判定なしで走り出せるかをRPPと同等以上の基準で調べ、塞がっていた経路が空いたら回避行動を中断して走行に戻る。詳細は[README](../README.md#障害物に出会ったときの動き-各-bt-共通の考え方)。
 - **列に並ぶ区間（queue_wait）**: `set_navigation_mode`アクションで`navigation_mode`を`queue_wait`に切り替えると、`mg_navigate_to_pose_queue_wait.xml`が使われる。こちらはリトライ無制限・待機のみで回避動作を行わず、列に詰める動作を再現する（前が空けば`IsPathClear`で待機を中断する）。
   同時に、global_costmapのセンサ障害物層（`top_obstacle_layer`・`obstacle_stvl_layer`）を無効にするので、グローバル経路は動的障害物を避けずに引かれる（`static_layer`と`inflation_layer`は有効のまま。local_costmapは変えない）。障害物の手前での停止は`collision_monitor`とRPPの衝突チェックが担う。`normal`に切り替えると層を有効に戻す。自動では戻さないので、列の区間の終わりに`normal`を呼ぶ。
+- **止まらずに迂回する区間（keep_moving）**: `set_navigation_mode`で`keep_moving`に切り替えると、`mg_navigate_to_pose_keep_moving.xml`が使われる。上記の「まず待つ」をせず、経路の近くが塞がっていても定期的な再計画を続けて迂回路へ乗る。リカバリーでは後退しない。global_costmapのセンサ障害物層は`normal`と同じく有効にする。横断歩道など、止まって待つことが危険な区間で使う。自動では戻さないので、区間の終わりに`normal`を呼ぶ。切り替えのWPでは到達時のアクションの実行のために一旦止まるので、止まってよい場所（区間の手前と後）に置く（[README](../README.md#障害物に出会ったときの動き-各-bt-共通の考え方)）。
 
 パラメータの詳細は`mg_navigation/params/nav2_params.yaml`のコメントを参照。
 
@@ -180,6 +182,7 @@ stateDiagram-v2
 | `publish_waypoints_list` | bool | ウェイポイントリストパブリッシュ |
 | `bt_xml_normal` | string | 通常モードの BT |
 | `bt_xml_queue_wait` | string | queue_wait モードの BT |
+| `bt_xml_keep_moving` | string | keep_moving モードの BT |
 | `plan_topic` | string | 通過点判定に使う経路のトピック。BT の `CommitPath` が採用した経路 (`/navigation/committed_path`) を使う。planner_server の `/plan` は棄却された候補も含むので使わない |
 | `initial_localization_map` | string | 起動時に map_server が読み込んでいる測位用地図 (`~/loaded_maps` の初期値。`mg_navigation` の bringup が渡す) |
 | `initial_planning_map` | string | 起動時に planning_map_server が読み込んでいる計画用地図 (同上) |
@@ -264,8 +267,8 @@ BT のログの状態変化を `waypoint_sequencer/bt_progress.py` (`BtProgressT
 - **回**: `RecoveryFallback` が RUNNING になるたびに 1 回と数える。同じ走行の対象 (地点の番号・手動ゴール・外部のゴールの組) の間は数え続け、対象が変わったとき、走行中でなくなったときに数え直す。
 - **段階**: `RECOVERY_TEXTS` にある名前のうち、ほかの段階が動いていないときに RUNNING になったもの。段階の中の `Spin`・`Wait` などは段階に数えない (段階の外の最後の `Wait` は数える)。
 - **段階の結果**: 段階が SUCCESS なら「通れる経路を得た」、途中で止められたら (IDLE) 「中断」。FAILURE なら、その段階の間に FAILURE を返した直近の子ノードの名前を `CHILD_FAILURE_TEXTS` で文言にする (`ComputePathToPose` は計画失敗、`Inverter` は引き直した経路も塞がっている、など)。表にない名前は数えない (`ReactiveFallback` が毎周期評価する `GoalUpdated`・`IsPathClear` の FAILURE を拾わないため)。表にないときの結果は「失敗」。
-- **経路の塞がり**: 定期の再計画の `IsPathBlocked` に `HoldReplanWhileBlocked` の名前を付け、その直近の結果 (IDLE は除く) を保つ。リカバリーに入ったとき、走行中でなくなったときに消す。待ち行列の BT (`mg_navigate_to_pose_queue_wait.xml`) の再計画にはこの判定がないので、`path_blocked_wait` は出ない。
-- Nav2 (Humble) のアクションの結果には失敗の種類がないので、結果は「どのノードが失敗したか」までの粒度。BT の XML の名前は、`test_bt_recovery_names.py` が表と照合する (段階の中の子ノード・`RecoveryFallback`・`HoldReplanWhileBlocked`)。
+- **経路の塞がり**: 定期の再計画の `IsPathBlocked` に名前を付け (normal は再計画を止める `HoldReplanWhileBlocked`、keep_moving は止めずに観測だけする `ObservePathBlocked`)、その直近の結果 (IDLE は除く) を保つ。リカバリーに入ったとき、走行中でなくなったときに消す。待ち行列の BT (`mg_navigate_to_pose_queue_wait.xml`) の再計画にはこの判定がないので、`path_blocked_wait` は出ない。
+- Nav2 (Humble) のアクションの結果には失敗の種類がないので、結果は「どのノードが失敗したか」までの粒度。BT の XML の名前は、`test_bt_recovery_names.py` が表と照合する (段階の中の子ノード・`RecoveryFallback`・定期の再計画の `IsPathBlocked` の名前)。
 
 **制約**
 

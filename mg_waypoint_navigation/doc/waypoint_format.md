@@ -149,7 +149,11 @@ MMI の物理スイッチ (`mmi_switch_node`、[mg_drivers](../../mg_drivers/REA
 
 | フィールド | 型 | デフォルト | 説明 |
 | :--- | :--- | :--- | :--- |
-| `mode` | string | `normal` | `normal` / `queue_wait`。以降のゴールで使う BT と global_costmap の障害物レイヤーを切り替える |
+| `mode` | string | `normal` | `normal` / `queue_wait` / `keep_moving`。以降のゴールで使う BT と global_costmap の障害物レイヤーを切り替える |
+
+- モードは次の `set_navigation_mode` まで保たれる。区間で使うときは、入口の WP で切り替え、出口の WP で `normal` に戻す (間の WP には書かない)
+- アクションを持つ WP では、通過点でも到達時にゴールを取り消してアクションを実行するので、そこで一旦止まる。止まると危険な場所 (横断歩道の上など) には置かない
+- 各モードの動きは [architecture](./architecture.md#衝突対応)
 
 ---
 
