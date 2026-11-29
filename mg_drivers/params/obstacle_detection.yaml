@@ -44,16 +44,16 @@ obstacle_detection_3d_node:
     delta_z_threshold: 0.10
 
     # ΔZ 判定に必要なセル内の最小点数。大きいほど疎なセルのノイズに強い（遠方は点が減る）
-    min_points_per_cell: 4
+    min_points_per_cell: 8
 
     # セルごとに z の上下から無視する外れ値点数 (0 または 1)。
     # 1 にすると 1 点だけの飛び画素（フライングピクセル）による誤検出を抑える。
     # 有効時は 1 セルあたり 4 点以上が必要になる
-    z_outlier_trim: 0
+    z_outlier_trim: 1
 
     # 障害物セル同士をつなぐ距離 [m]（grid_size 単位に丸められる）。
     # 大きいと近接する物体が 1 つのクラスタに併合され、小さいと 1 つの物体が分割され得る
-    cluster_tolerance: 0.15
+    cluster_tolerance: 0.10
 
     # クラスタとして残す最小のセル数。1 セルだけの孤立ノイズを除去する。
     # 大きいほど小さな障害物が消える
