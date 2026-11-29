@@ -105,6 +105,11 @@
           "value": { "type": "set_navigation_mode", "mode": "queue_wait" }
         },
         {
+          "name": "keep_moving_mode",
+          "label": "ナビゲーションモード: keep_moving",
+          "value": { "type": "set_navigation_mode", "mode": "keep_moving" }
+        },
+        {
           "name": "normal_mode",
           "label": "ナビゲーションモード: normal",
           "value": { "type": "set_navigation_mode", "mode": "normal" }
@@ -165,7 +170,7 @@
               "label": "モード",
               "type": "string",
               "default": "normal",
-              "enum_values": ["normal", "queue_wait"]
+              "enum_values": ["normal", "queue_wait", "keep_moving"]
             }
           ]
         }
