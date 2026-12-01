@@ -54,6 +54,18 @@ def generate_launch_description():
     # カラー画像の <幅>x<高さ>x<fps>。カラーは目視の確認用で処理に使わないため、低い解像度にする
     rs_color_profile_arg = launch_argument_creator.create(
         "rs_color_profile", default="640x360x6")
+    # 深度モジュールの設定 (解像度・プリセット・投光など)。rs_launch.py の config_file に渡す。
+    # 書き方と選べる項目は doc/realsense.md
+    rs_config_file_arg = launch_argument_creator.create(
+        "rs_config_file",
+        default=os.path.join(
+            get_package_share_directory("mg_drivers"), "params", "rs_d435i_depth.yaml"))
+    # 深度の対応づけの詳細設定 (advanced mode) の JSON。'' で使わない
+    rs_json_file_arg = launch_argument_creator.create(
+        "rs_json_file", default="''")
+    # 左右の赤外画像を出す (ステレオの評価の記録用。tools/scripts/record.sh -m d)
+    rs_enable_infra_arg = launch_argument_creator.create(
+        "rs_enable_infra", default="false")
 
     pkg_name = "mg_drivers"
     pkg_share = get_package_share_directory(pkg_name)
@@ -193,9 +205,13 @@ def generate_launch_description():
                     "enable_accel": use_rs_imu_arg.launch_config,
                     "unite_imu_method": "1",
 
-                    "depth_module.depth_profile": "848x480x6",
                     "rgb_camera.color_profile": rs_color_profile_arg.launch_config,
                     "publish_tf": "false",
+
+                    "config_file": rs_config_file_arg.launch_config,
+                    "json_file_path": rs_json_file_arg.launch_config,
+                    "enable_infra1": rs_enable_infra_arg.launch_config,
+                    "enable_infra2": rs_enable_infra_arg.launch_config,
 
                 }.items(),
                 condition=launch.conditions.IfCondition(
