@@ -25,7 +25,9 @@ tools/
 │   ├── event_timeline.py  # イベントログ (evt=...) の解析・結合・絞り込み・整形 ※ROS 不要。書式の読み取りは mg_utils.event_log
 │   ├── faults.py          # 故障注入定義 (YAML) の読込
 │   ├── fault_apply.py     # 故障注入の計算 (numpy のみ。fault_injector.py が使う)
-│   └── offline_faults.py  # 故障注入定義を、自己位置監視のオフライン評価の定義に直す
+│   ├── offline_faults.py  # 故障注入定義を、自己位置監視のオフライン評価の定義に直す
+│   ├── camera_ground.py   # 深度で見た地面の平面の当てはめと、カメラの取り付けの推定 ※numpy と scipy のみ
+│   └── depth_ghost.py     # 深度の障害物検出の、浮いた塊と一過性の検出の計算 ※numpy と scipy のみ
 ├── datasets/localization/ # 自己位置推定の再生評価のデータセット定義 (地図・評価走行・真値の組)
 ├── doc/                   # ツールごとの詳細 (下の「ドキュメント」)
 ├── test/                  # tools のテスト (make test pkg=tools。[テスト](#テスト))
@@ -67,13 +69,15 @@ tools/
     ├── rewrite_scans.py             # 記録のスキャンを、地図にない点を除く・地図への光線追跡に置き換える (ずれの原因の切り分け)
     ├── rewrite_gnss.py              # 記録の GNSS を真値のアンテナ位置に置き換え、記録の GNSS の誤差の大きさと相関時間を出す
     ├── calib_wheel_odom.py          # ホイールオドメトリのスケール・バイアス・遅れを走行ログから推定
+    ├── calib_camera_ground.py       # 深度で見た地面から、カメラの取り付け角度を推定 (現地: make calib-camera、bag: make bag-calib-camera)
+    ├── eval_depth_ghost.py          # 深度の障害物検出の、誤対応らしい検出 (一過性の検出・浮いた塊) を数える (make bag-eval-depth-ghost)
     ├── degrade_localization_map.py  # 測位用地図の加工 (線を太く、消す、局所的にずらす。AMCL が弱い状況の評価用)
     ├── add_keepout_to_map.py        # 地図に進入禁止の長方形を足す (計画用地図にだけ進入禁止がある状況のシナリオ用)
     ├── run_slam_variant.sh          # パラメータ変種のオフラインSLAM実行〜評価までを一括実行
     ├── patch_params.py              # コメント付きパラメータ YAML の値を書き換え
     ├── record.sh                    # rosbag 記録 (MCAP。状態監視のトピックも加える。-n で外す)
     ├── bag_play.sh                  # rosbag 再生
-    └── record_topics_{slam,all,sim}.txt, record_topics.txt  # 記録するトピックの一覧 ([bag_tools.md](./doc/bag_tools.md))
+    └── record_topics_{slam,all,stereo,sim}.txt, record_topics.txt  # 記録するトピックの一覧 ([bag_tools.md](./doc/bag_tools.md))
 ```
 
 ## ドキュメント
@@ -87,6 +91,7 @@ tools/
 | [doc/slam_evaluation.md](./doc/slam_evaluation.md) | `eval_slam.py`、`run_slam_variant.sh`、`patch_params.py` |
 | [doc/localization_evaluation.md](./doc/localization_evaluation.md) | `eval_localization.py`、`run_localization_variant.sh`、故障注入、`eval_localization_offline.py` |
 | [doc/wheel_odom_calibration.md](./doc/wheel_odom_calibration.md) | `calib_wheel_odom.py` |
+| [doc/camera_tools.md](./doc/camera_tools.md) | `calib_camera_ground.py`、`eval_depth_ghost.py` |
 | [doc/common_library.md](./doc/common_library.md) | `tools/common/` の共通モジュール |
 
 ## 出力先ディレクトリと保存先切り替え

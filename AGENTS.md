@@ -193,6 +193,8 @@ make test pkg=mg_waypoint_navigation
 | `tools/scripts/eval_localization_offline.py` | 自己位置監視の判定と総合を、再生評価の記録で実時間を待たずに評価（記録した標本への故障注入、プロファイルの比較） |
 | `tools/scripts/plot_scenario.py`<br>(`make scenario-plot`) | シナリオテストの結果 (記録つき) の軌跡・時系列と、構成どうしの比較を図にする |
 | `tools/scripts/calib_wheel_odom.py` | 走行ログとSLAM出力からホイールオドメトリのスケール・バイアス・遅れを推定 |
+| `tools/scripts/calib_camera_ground.py`<br>(`make calib-camera` / `make bag-calib-camera`) | 深度で見た地面から、カメラの取り付け角度 (URDF の roll・pitch・z) を推定 (現地では平らな床に止めて起動) |
+| `tools/scripts/eval_depth_ghost.py`<br>(`make bag-eval-depth-ghost`) | 深度の障害物検出の、誤対応らしい検出 (一過性の検出・浮いた塊) を数える。カメラ設定の比較に使う |
 
 ### 解析結果・可視化画像の保存先切り替え
 

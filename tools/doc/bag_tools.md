@@ -166,6 +166,10 @@ python3 tools/scripts/diff_bag_list.py /path/to/record_topics.txt
 # カメラ画像・デプス・IMU 含む全センサ版記録 (全センサ版。容量は大きい)
 ./tools/scripts/record.sh -m all
 
+# 全センサ版に RealSense の左右の赤外画像を足す (ステレオ評価版。決まった場所で数分だけ記録する。
+# カメラ側で赤外画像を出しておく: bringup の rs_enable_infra:=true。mg_drivers/doc/realsense.md)
+./tools/scripts/record.sh -m stereo
+
 # rosbag 再生
 ./tools/scripts/bag_play.sh /path/to/rosbag
 ```
@@ -176,6 +180,7 @@ python3 tools/scripts/diff_bag_list.py /path/to/record_topics.txt
 | :--- | :--- |
 | `record_topics_slam.txt` | `-m slam` (軽量版) |
 | `record_topics_all.txt` | `-m all` (全センサ版) |
+| `record_topics_stereo.txt` | `-m stereo` (ステレオ評価版)。`record_topics_all.txt` に足す分だけを書く |
 | `record_topics.txt` | モードの一覧が見つからないときのフォールバック。`diff_bag_list.py` の例にも使う |
 | `record_topics_sim.txt` | シミュレータ用の一覧。`record.sh` は自動では読まない (`-f` で指定する) |
 | `mg_utils/params/record_topics_monitoring.txt` | **状態監視とイベントのトピック**。どのモードにも自動で加わる (`-n` で外す)。`/diagnostics`、`/diagnostics_agg`、`/rosout`、`/events`、`/localization/status` など。数十 KB/s 以下。`mg_utils` の `record_bag.launch.py` も同じファイルを使う |
