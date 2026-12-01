@@ -8,7 +8,7 @@
 #   OUT=<file>       指定ファイルパスに出力する
 
 .PHONY: bag-summary bag-plot-gnss bag-plot-gnss-map bag-plot-scans bag-eval-slam bag-gnss-map-offset gnss-map-offset-analyze bag-eval-localization log-events \
-        calib-camera bag-calib-camera
+        calib-camera bag-calib-camera bag-eval-depth-ghost
 
 define _resolve_bag_output_opts
 $(strip \
@@ -135,3 +135,10 @@ calib-camera: ## カメラの取り付け角度を現地で推定 [DURATION WATC
 #   例: make bag-calib-camera BAG=<bag> OPTS="--start 100 --end 400"
 bag-calib-camera: ## bag からカメラの取り付け角度を推定 [BAG OPTS]
 	$(call _bag_run,,python3 /app/tools/scripts/calib_camera_ground.py --bag \"\$$TARGET_BAG\" $(OPTS))
+
+# 深度カメラの障害物検出から、誤対応らしい検出 (一過性の検出・浮いた塊) の傾向を数える
+# (mg_drivers/doc/realsense.md)。カメラ設定を変えた記録どうしや、校正の前後を比べる。
+# 集計 (depth_ghost.md) と、浮いた塊の切り抜き (depth_ghost_crops.png) を出す。
+#   例: make bag-eval-depth-ghost BAG=<bag> TO_TOOLS=1 OPTS="--start 100 --end 400"
+bag-eval-depth-ghost: ## 深度の誤対応らしい検出を数える [BAG TO_TOOLS OPTS]
+	$(call _bag_run,,python3 /app/tools/scripts/eval_depth_ghost.py \"\$$TARGET_BAG\" $(_resolve_bag_output_opts) $(OPTS))
