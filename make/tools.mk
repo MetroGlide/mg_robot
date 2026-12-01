@@ -7,7 +7,8 @@
 #   OUT_DIR=<dir>    指定ディレクトリに出力する
 #   OUT=<file>       指定ファイルパスに出力する
 
-.PHONY: bag-summary bag-plot-gnss bag-plot-gnss-map bag-plot-scans bag-eval-slam bag-gnss-map-offset gnss-map-offset-analyze bag-eval-localization log-events
+.PHONY: bag-summary bag-plot-gnss bag-plot-gnss-map bag-plot-scans bag-eval-slam bag-gnss-map-offset gnss-map-offset-analyze bag-eval-localization log-events \
+        calib-camera bag-calib-camera
 
 define _resolve_bag_output_opts
 $(strip \
@@ -118,3 +119,19 @@ log-events: ## イベントログを時刻順の表にする [LOGS BAG SINCE UNT
 	  $(if $(LOGS),--logs $(LOGS) )$(if $(BAG),--bag "$(BAG)" )$(if $(SINCE),--since "$(SINCE)" )$(if $(UNTIL),--until "$(UNTIL)" ) \
 	  $(if $(LEVEL),--level $(LEVEL) )$(if $(DOMAIN),--domain $(DOMAIN) )$(if $(SERVICE),--service $(SERVICE) ) \
 	  $(if $(TZ),--tz "$(TZ)" )$(if $(FORMAT),--format $(FORMAT) )$(if $(OUT),-o "$(OUT)" )
+
+# 深度カメラで見た地面から、カメラの取り付け (URDF の関節の roll・pitch・z) を推定してコンソールに出す
+# (mg_drivers/doc/realsense.md)。URDF は書き換えない。
+# 実機で、平らな床に止め、カメラのドライバ (navigation など) が動いている状態で実行する。
+# ナビゲーションと同じイメージの使い捨てコンテナ (ホストのネットワーク) で動かす。
+#   DURATION=<秒>  集める秒数 (既定 10)
+#   WATCH=<秒>     この間隔で推定を出し続ける (取り付けを直しながら見る。Ctrl+C で終了)
+#   例: make calib-camera / make calib-camera WATCH=2 / make calib-camera OPTS="--x-range 0.6 1.8"
+calib-camera: ## カメラの取り付け角度を現地で推定 [DURATION WATCH OPTS]
+	$(COMPOSE) run --rm --no-deps navigation python3 /app/tools/scripts/calib_camera_ground.py \
+	  $(if $(DURATION),--duration $(DURATION) )$(if $(WATCH),--watch $(WATCH) )$(OPTS)
+
+# bag の停止区間の深度から、カメラの取り付けを推定する (calib-camera と同じ計算)。
+#   例: make bag-calib-camera BAG=<bag> OPTS="--start 100 --end 400"
+bag-calib-camera: ## bag からカメラの取り付け角度を推定 [BAG OPTS]
+	$(call _bag_run,,python3 /app/tools/scripts/calib_camera_ground.py --bag \"\$$TARGET_BAG\" $(OPTS))
