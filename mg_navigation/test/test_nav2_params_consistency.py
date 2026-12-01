@@ -122,6 +122,25 @@ def _box_filter(laser_filter):
         if isinstance(f, dict) and f.get('type') == 'laser_filters/LaserScanBoxFilter')
 
 
+def _angular_filters(laser_filter):
+    chain = laser_filter['top_laser_filter']['ros__parameters']
+    return [
+        f for f in chain.values()
+        if isinstance(f, dict) and 'AngularBounds' in f.get('type', '')]
+
+
+def test_laser_filter_drops_only_a_narrow_sector(laser_filter):
+    # 自車の物の死角だけを落とす。範囲の外を落とす版や、広すぎる扇形は、周りの障害物を消す
+    filters = _angular_filters(laser_filter)
+    assert filters, '自車の死角を落とす角度の段がない'
+    for f in filters:
+        assert f['type'] == 'laser_filters/LaserScanAngularBoundsFilterInPlace', f['name']
+        p = f['params']
+        assert -math.pi <= p['lower_angle'] < p['upper_angle'] <= math.pi, f['name']
+        assert p['upper_angle'] - p['lower_angle'] <= math.radians(30.0), f['name']
+        assert p['replace_with_nan'] is True, f['name']
+
+
 def _extent(flat_points):
     """[x1, y1, x2, y2, ...] の外接の矩形 (min_x, max_x, min_y, max_y)。"""
     xs = flat_points[0::2]
