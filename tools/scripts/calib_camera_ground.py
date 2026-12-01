@@ -23,7 +23,7 @@ import os
 import sys
 import time
 from collections import deque
-from typing import Dict, List, Optional, Tuple
+from typing import List, Optional, Tuple
 
 import numpy as np
 import rclpy
@@ -39,7 +39,7 @@ if REPO_ROOT not in sys.path:
     sys.path.insert(0, REPO_ROOT)
 
 from tools.common import camera_ground as cg  # noqa: E402
-from tools.common.bag import MessageDeserializer, open_reader  # noqa: E402
+from tools.common.bag import MessageDeserializer, open_reader, read_static_transforms  # noqa: E402
 from tools.common.geo import chain_static_transforms  # noqa: E402
 
 DEPTH_TOPIC = "/camera/camera/depth/image_rect_raw"
@@ -270,21 +270,8 @@ def run_live(args):
             rclpy.shutdown()
 
 
-def read_static(bag: str) -> Dict[str, Tuple[str, np.ndarray]]:
-    reader = open_reader(bag, topics=["/tf_static"])
-    de = MessageDeserializer({t.name: t.type for t in reader.get_all_topics_and_types()})
-    static: Dict[str, Tuple[str, np.ndarray]] = {}
-    while reader.has_next():
-        name, raw, _ = reader.read_next()
-        for tf in de.deserialize(name, raw).transforms:
-            q, p = tf.transform.rotation, tf.transform.translation
-            static[tf.child_frame_id] = (
-                tf.header.frame_id, cg.transform(cg.quaternion_matrix(q.x, q.y, q.z, q.w), (p.x, p.y, p.z)))
-    return static
-
-
 def run_bag(args):
-    static = read_static(args.bag)
+    static = read_static_transforms(args.bag)
     reader = open_reader(args.bag, topics=[DEPTH_TOPIC, INFO_TOPIC, ODOM_TOPIC, IMU_TOPIC])
     de = MessageDeserializer({t.name: t.type for t in reader.get_all_topics_and_types()})
     t0 = None

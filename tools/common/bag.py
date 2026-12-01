@@ -191,8 +191,8 @@ def read_map_base_poses(
     return ob[valid, 0], lm.compose(mo[idx[valid], 1:4], ob[valid, 1:4])
 
 
-def read_static_transform(bag_path: str, parent: str, child: str) -> np.ndarray:
-    """rosbag の /tf_static から、parent から child への変換 (4x4) を返す。"""
+def read_static_transforms(bag_path: str) -> Dict[str, Tuple[str, np.ndarray]]:
+    """rosbag の /tf_static を、子のフレーム -> (親のフレーム, 4x4 の変換) の対応にする。"""
     reader = open_reader(bag_path, topics=["/tf_static"])
     deserializer = MessageDeserializer({t.name: t.type for t in reader.get_all_topics_and_types()})
     static: Dict[str, Tuple[str, np.ndarray]] = {}
@@ -204,7 +204,12 @@ def read_static_transform(bag_path: str, parent: str, child: str) -> np.ndarray:
             t[:3, :3] = quaternion_matrix(q.x, q.y, q.z, q.w)
             t[:3, 3] = (p.x, p.y, p.z)
             static[tf.child_frame_id] = (tf.header.frame_id, t)
-    return chain_static_transforms(static, parent, child)
+    return static
+
+
+def read_static_transform(bag_path: str, parent: str, child: str) -> np.ndarray:
+    """rosbag の /tf_static から、parent から child への変換 (4x4) を返す。"""
+    return chain_static_transforms(read_static_transforms(bag_path), parent, child)
 
 
 def read_reference_poses(
