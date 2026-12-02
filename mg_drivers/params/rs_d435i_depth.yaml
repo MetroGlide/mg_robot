@@ -1,0 +1,15 @@
+# RealSense D435i の深度モジュールの設定。bringup_sensors.launch.py の rs_config_file の既定で、
+# rs_launch.py の config_file に渡す。rs_launch.py の書式に合わせ、ros__parameters を書かない平らな形にする
+# (rs_launch.py が launch 引数より後に読み、同じ名前の値を上書きする)。
+# rs_launch.py の引数の一覧にない名前は、起動時に「not supported」の警告が出るが、ノードには渡る。
+# 選べる項目・効き方・実機での比べ方は doc/realsense.md。
+
+# 深度の <幅>x<高さ>x<fps>
+depth_module.depth_profile: 848x480x6
+# 左右の赤外画像 (rs_enable_infra:=true のとき) の <幅>x<高さ>x<fps>。深度と同じにする
+depth_module.infra_profile: 848x480x6
+
+# 深度の対応づけと投光。書かなければカメラの今の値のまま。実機で比べて決めたら書く
+# depth_module.visual_preset: 3      # 0 Custom, 1 Default, 2 Hand, 3 High Accuracy, 4 High Density, 5 Medium Density
+# depth_module.emitter_enabled: 1    # 赤外の投光 0 切, 1 入
+# depth_module.laser_power: 150.0    # 投光の強さ [mW] (0〜360)

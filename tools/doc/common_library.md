@@ -19,6 +19,8 @@
   - `/tf` の map->odom と odom->base を合成した map->base の姿勢列 (時刻, [x, y, yaw]) を返す。
 - **`read_reference_poses(pose_bag, pose_graph_dir, map_frame, odom_frame, base_frame)`**:
   - 基準の姿勢列を、記録の `/tf` か SLAM 出力のキーフレームのどちらかから読み、補間を許す間隔の上限と一緒に返す。
+- **`read_static_transforms(bag_path)`**:
+  - `/tf_static` を、子のフレーム -> (親のフレーム, 4x4 の変換) の対応にする。複数の組の変換を 1 回の読み込みで組み立てるときに使う (`geo.chain_static_transforms` でたどる)。
 - **`read_static_transform(bag_path, parent, child)`**:
   - `/tf_static` をたどり、parent から child への同次変換 (4x4) を返す。再生を途中から始めると `/tf_static` が流れないときに使う。
 
@@ -71,3 +73,9 @@ numpy と scipy のみに依存する。地図の占有と占有までの距離 
 
 ## `tools.common.offline_faults` (オフライン評価の故障への変換)
 故障定義を、自己位置監視のオフライン評価 (`localization_supervisor.core.faults`) の定義に直す。情報源の名前は `mg_localization_supervisor/config/supervision.yaml` に合わせる。`eval_localization_offline.py` が使う。
+
+## `tools.common.camera_ground` (カメラの取り付けの推定)
+- 深度画像を点にし、地面の範囲の点に RANSAC で平面を当てはめる (`frame_plane`)。フレームの平面の中央値とばらつきを出し (`summarize`)、地面が `base_footprint` の z = 0 で水平になる関節の roll・pitch・z を解く (`solve_joint`)。使い方は [camera_tools.md](./camera_tools.md)。
+
+## `tools.common.depth_ghost` (深度の誤対応らしい検出)
+- 障害物の点を格子でまとめた塊 (`clusters`)、深度画像への投影 (`project`)、塊のすぐ下の画素の分類 (`below_ratios`・`is_floating`)、検出が続いた長さ (`run_lengths`)。使い方は [camera_tools.md](./camera_tools.md)。

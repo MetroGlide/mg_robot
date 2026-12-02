@@ -139,6 +139,10 @@ Gazebo とナビゲーションを起動して合否を判定する。詳細は 
 | `make bag-gnss-map-offset MAPS="<yaml> ..." [SLAM_DIR=]` | 走行のスキャンを地図に照合して、地図と GNSS の場所ごとのずれを測る |
 | `make gnss-map-offset-analyze INPUTS="<json> ..." [WPTROJ=]` | 上の結果を、全体と waypoint-tool のグループごとの剛体に分けて当てはめる |
 | `make bag-eval-localization [GT_DIR=] [MAP_GT_DIR=] [FAULTS=]` | 自己位置推定 (EKF 融合) を評価する |
+| `make bag-eval-depth-ghost` | 深度カメラの障害物検出の、誤対応らしい検出 (一過性の検出・浮いた塊) を数える ([camera_tools.md](../tools/doc/camera_tools.md)) |
+| `make bag-calib-camera` | 停止区間の深度で見た地面から、カメラの取り付け角度を推定する |
+
+カメラの取り付け角度は、現地 (実機) で `make calib-camera [DURATION=] [WATCH=]` でも推定できる。平らな床に止め、カメラのドライバが動いている状態で、ナビゲーションと同じイメージの使い捨てコンテナで動かす ([realsense.md](../mg_drivers/doc/realsense.md#取り付け角度-urdf))。
 
 ## コンテナ内で ROS 2 のコマンドを使うとき
 

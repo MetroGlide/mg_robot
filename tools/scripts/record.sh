@@ -8,6 +8,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 mode="slam"
 output_arg=""
 topics_file=""
+extra_topics_file=""
 use_sim_time=false
 record_monitoring=true
 
@@ -21,6 +22,9 @@ show_help() {
   -m <mode>     記録モードを選択します (デフォルト: slam)
                 slam | a : 軽量版 (SLAMGNSS2D & TF のみ、約0.28GB/30分)
                 all  | c : 全センサ版 (SLAMGNSS2D & TF & RealSense RGB/Depth/IMU、約17GB/30分)
+                stereo | d : ステレオ評価版 (全センサ版 + RealSense の左右の赤外画像、約26GB/30分)。
+                             深度の誤対応の調査やカメラ設定の比較のため、決まった場所で数分だけ記録する。
+                             カメラ側で赤外画像を出しておく (bringup の rs_enable_infra:=true)
   -o <output>   出力ファイル/ディレクトリ名
                 相対パス指定時は ROSBAG_PATH 配下に保存されます。
                 未指定時は ROSBAG_PATH 配下に record_<mode>_YYYYMMDD_HHMMSS が生成されます。
@@ -85,8 +89,13 @@ else
             mode="all"
             topics_file="${SCRIPT_DIR}/record_topics_all.txt"
             ;;
+        stereo|d|D)
+            mode="stereo"
+            topics_file="${SCRIPT_DIR}/record_topics_all.txt"
+            extra_topics_file="${SCRIPT_DIR}/record_topics_stereo.txt"
+            ;;
         *)
-            echo "エラー: 未知のモードです: $mode (利用可能: slam, all)" >&2
+            echo "エラー: 未知のモードです: $mode (利用可能: slam, all, stereo)" >&2
             exit 1
             ;;
     esac
@@ -141,6 +150,24 @@ read_topics() {
     done < "$file"
 }
 read_topics "$topics_file"
+if [ -n "$extra_topics_file" ]; then
+    if [ ! -f "$extra_topics_file" ]; then
+        echo "エラー: トピックファイルが見つかりません: $extra_topics_file" >&2
+        exit 1
+    fi
+    read_topics "$extra_topics_file"
+    # 追加分のトピックが出ていなければ警告する (記録は続ける。出始めれば記録される)
+    published=$(timeout 10 ros2 topic list 2>/dev/null || true)
+    while IFS= read -r line || [ -n "$line" ]; do
+        trimmed=$(echo "$line" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+        if [ -z "$trimmed" ] || [[ "$trimmed" =~ ^# ]]; then
+            continue
+        fi
+        if ! grep -qx -- "$trimmed" <<< "$published"; then
+            echo "警告: $trimmed が出ていません。カメラ側で赤外画像を出してください (rs_enable_infra:=true)" >&2
+        fi
+    done < "$extra_topics_file"
+fi
 
 # 状態監視とイベントのトピック (診断・/rosout・/events・状態)。どのモードにも加える
 monitoring_file="${SCRIPT_DIR}/../../mg_utils/params/record_topics_monitoring.txt"
@@ -168,7 +195,7 @@ record_cmd+=("${topics[@]}")
 echo "=================================================="
 echo " [mg_robot] rosbag 記録開始"
 echo " モード        : $mode"
-echo " トピックファイル: $topics_file"
+echo " トピックファイル: $topics_file${extra_topics_file:+ + $extra_topics_file}"
 echo " 保存先        : $output_path"
 echo " トピック数    : ${#topics[@]}"
 echo " 記録トピック  :"

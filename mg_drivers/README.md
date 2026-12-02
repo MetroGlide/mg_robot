@@ -59,7 +59,7 @@ ros2 run mg_drivers odom_offset_republisher.py
 | :--- | :--- |
 | `bringup_realsense.launch.py` | RealSense の起動 (`use_rs_d415`、`use_rs_d435i` で機種を選ぶ) |
 | `bringup_kissicp.launch.py` | KISS-ICP のオドメトリ。`/cloud_top_lidar` を入力に、`/kissicp/odom` を出す (`pc_topic`、`odom_topic`、`visualize`、`deskew`、`max_range`、`min_range` など) |
-| `laser_filters.launch.py` | LiDAR のスキャンの前処理 (`top_laser_filter_yaml`)。`/scan_top_lidar` から、近距離のノイズと自車の点を落とし、`/scan_filtered/scan_top_lidar` に出す。`bringup_postprocess` から起動する ([doc/laser_filters.md](./doc/laser_filters.md)) |
+| `laser_filters.launch.py` | LiDAR のスキャンの前処理 (`top_laser_filter_yaml`)。`/scan_top_lidar` から、近距離のノイズと自車の点・自車による死角の点を落とし、`/scan_filtered/scan_top_lidar` に出す。`bringup_postprocess` から起動する ([doc/laser_filters.md](./doc/laser_filters.md)) |
 | `depth_to_pointcloud.launch.py` | 深度画像からの点群の復元 (`use_color`、トピック名、`depth_scale`、`stride`) |
 | `obstacle_detection_3d.launch.py` | 障害物検出 (`use_sim_time`、`use_sensor_data_qos`、`param_file`) |
 | `obstacle_detection_replay.launch.py` | rosbag の再生確認用。点群の復元 + 障害物検出 + RViz2 ([doc](./doc/obstacle_detection_3d.md)) |
@@ -92,6 +92,9 @@ ros2 run mg_drivers odom_offset_republisher.py
 | `use_ubx_protocol` | `true`: u-blox の UBX (`ublox_gps_node`)。`false`: NMEA (`nmea_navsat_driver`) |
 | `use_rs_d435i` / `use_rs_d435` | RealSense の機種 |
 | `use_rs_imu` / `use_rs_align_depth` / `rs_color_profile` | 上と同じ |
+| `rs_config_file` | RealSense の深度モジュールの設定 (解像度・プリセット・投光) の yaml ([doc/realsense.md](./doc/realsense.md)) |
+| `rs_json_file` | RealSense の深度の詳細設定 (advanced mode) の JSON。`''` で使わない |
+| `rs_enable_infra` | RealSense の左右の赤外画像を出す (ステレオ評価の記録 `record.sh -m d` 用) |
 | `respawn_drivers` | 上と同じ |
 
 `bringup_hardware.launch.py` の引数は、`device_name` (モータドライバのポート) と `respawn_drivers`。
@@ -118,7 +121,8 @@ ros2 run mg_drivers odom_offset_republisher.py
 | `ekf_global.yaml` | ナビゲーションの EKF (`ekf_global_node`)。位置はホイールオドメトリの速度、AMCL、GNSS。構成は [mg_navigation](../mg_navigation/README.md) |
 | `ekf_slam.yaml`、`navsat_transform.yaml` | slam_toolbox の SLAM で、`use_ekf:=true` のときに使う EKF と `navsat_transform` |
 | `ublox_ubx_gps.yaml` | u-blox の設定 |
-| `rs_d435i.yaml`、`rs_d415.yaml` | RealSense の設定 |
+| `rs_d435i_depth.yaml` | RealSense D435i の深度モジュールの設定 (`bringup_sensors` の `rs_config_file`。[doc/realsense.md](./doc/realsense.md)) |
+| `rs_d435i.yaml`、`rs_d415.yaml` | RealSense の設定 (`bringup_realsense.launch.py` 用) |
 | `top_laser_filter.yaml` | LiDAR の前処理のフィルタ ([doc/laser_filters.md](./doc/laser_filters.md)) |
 
 ホイールオドメトリ (`wheel_odometry_node`) と、モータドライバのパラメータは、launch に直接書かれている (`bringup_sensors.launch.py`、`bringup_hardware.launch.py`)。
