@@ -79,3 +79,6 @@ numpy と scipy のみに依存する。地図の占有と占有までの距離 
 
 ## `tools.common.depth_ghost` (深度の誤対応らしい検出)
 - 障害物の点を格子でまとめた塊 (`clusters`)、深度画像への投影 (`project`)、塊のすぐ下の画素の分類 (`below_ratios`・`is_floating`)、検出が続いた長さ (`run_lengths`)。使い方は [camera_tools.md](./camera_tools.md)。
+
+## `tools.common.gnss_heading` (ドップラー速度による向き)
+- 子午線収束角 (`meridian_convergence`)、東・北の速度の地図座標への変換 (`velocity_to_map`)、使う条件を満たす測位の向き (`velocity_heading`)、向きの誤差の統計 (`abs_error_stats`)。使い方は [gnss_transform_tools.md](./gnss_transform_tools.md#eval_gnss_headingpy-ドップラー速度による向きの精度)。
