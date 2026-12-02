@@ -42,6 +42,7 @@ tools/
     ├── make_sim_gnss_transform.py   # シミュレータのワールド SDF から、GNSS ブリッジ用の gnss_transform.yaml を作る
     ├── measure_gnss_map_offset.py   # 地図と GNSS の場所ごとのずれを測る (make bag-gnss-map-offset / gnss-map-offset-analyze)
     ├── move_wptroj_groups.py        # waypoint-tool のプロジェクトのグループを剛体で動かし、別名で保存する
+    ├── eval_gnss_heading.py         # GNSS のドップラー速度から求めた向きを、基準の向きと比べる
     ├── rosbag_modify_base.py        # rosbag 内特定トピック修正 (共分散付与等)
     ├── bag_to_json.py               # rosbag メッセージの JSON ダンプ
     ├── event_timeline.py            # イベントログをコンテナのログと rosbag から集めて時刻順の表にする (make log-events)
@@ -87,7 +88,7 @@ tools/
 | ファイル | ツール |
 | :--- | :--- |
 | [doc/bag_tools.md](./doc/bag_tools.md) | `rosbag_summary.py`、`plot_gnss_trajectory.py`、`plot_lidar_scans.py`、`rosbag_modify_base.py`、`bag_to_json.py`、`event_timeline.py`、`diff_bag_list.py`、`record.sh`、`bag_play.sh` |
-| [doc/gnss_transform_tools.md](./doc/gnss_transform_tools.md) | `generate_static_transforms.py`、`measure_gnss_map_offset.py`、`move_wptroj_groups.py`、`make_sim_gnss_transform.py` |
+| [doc/gnss_transform_tools.md](./doc/gnss_transform_tools.md) | `generate_static_transforms.py`、`measure_gnss_map_offset.py`、`move_wptroj_groups.py`、`make_sim_gnss_transform.py`、`eval_gnss_heading.py` |
 | [doc/slam_evaluation.md](./doc/slam_evaluation.md) | `eval_slam.py`、`run_slam_variant.sh`、`patch_params.py` |
 | [doc/localization_evaluation.md](./doc/localization_evaluation.md) | `eval_localization.py`、`run_localization_variant.sh`、故障注入、`eval_localization_offline.py` |
 | [doc/wheel_odom_calibration.md](./doc/wheel_odom_calibration.md) | `calib_wheel_odom.py` |
