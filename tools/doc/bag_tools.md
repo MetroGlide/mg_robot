@@ -179,7 +179,7 @@ python3 tools/scripts/diff_bag_list.py /path/to/record_topics.txt
 | ファイル | 使われ方 |
 | :--- | :--- |
 | `record_topics_slam.txt` | `-m slam` (軽量版) |
-| `record_topics_all.txt` | `-m all` (全センサ版) |
+| `record_topics_all.txt` | `-m all` (全センサ版)。停止・リカバリーの原因を後から確かめるナビの判定のトピック (ローカルコストマップ `costmap_raw`、採用した経路、`controller_server` の速度指令、`collision_monitor` の状態) も含む。ローカルコストマップは数十 KB/s で、全体の容量に比べて小さい |
 | `record_topics_stereo.txt` | `-m stereo` (ステレオ評価版)。`record_topics_all.txt` に足す分だけを書く |
 | `record_topics.txt` | モードの一覧が見つからないときのフォールバック。`diff_bag_list.py` の例にも使う |
 | `record_topics_sim.txt` | シミュレータ用の一覧。`record.sh` は自動では読まない (`-f` で指定する) |
