@@ -76,8 +76,20 @@ class LevelTimeline:
         }
 
 
+def log_stamp_ns(sec: int, nanosec: int, fallback_ns: int) -> int:
+    """ログ (rcl_interfaces/Log) 自身の打刻 [ns]。打刻が無ければ fallback_ns (bag の記録時刻など)。
+
+    /rosout と /events の同じイベントは、bag の記録時刻がトピックごとにずれるので、ログの打刻で見分ける。
+    """
+    stamp = int(sec) * 1_000_000_000 + int(nanosec)
+    return stamp if stamp > 0 else fallback_ns
+
+
 class EventSummary:
-    """イベント (evt=...) の数と、WARN 以上のイベントの一覧。/rosout と /events の重複は 1 回にする。"""
+    """イベント (evt=...) の数と、WARN 以上のイベントの一覧。/rosout と /events の重複は 1 回にする。
+
+    重複は、時刻・ノード・名前・内容の組で見分ける。時刻には、ログの打刻 (log_stamp_ns) を渡す。
+    """
 
     def __init__(self, max_notable: int = 100) -> None:
         self._max_notable = max_notable

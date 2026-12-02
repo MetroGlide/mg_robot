@@ -40,7 +40,8 @@ from tools.common.geo import haversine_distance  # noqa: E402
 from tools.common.nav_timing import (  # noqa: E402
     NavTimingSummary, has_nav_timing_section, nav_timing_section_lines)
 from tools.common.status_timeline import (  # noqa: E402
-    EventSummary, LevelTimeline, has_status_section, level_value, pick_timeline, status_section_lines)
+    EventSummary, LevelTimeline, has_status_section, level_value, log_stamp_ns, pick_timeline,
+    status_section_lines)
 
 
 def calculate_stats(values: List[float]) -> Dict[str, float]:
@@ -510,7 +511,8 @@ class DiagnosticsCollector:
         parsed = parse_event(msg.msg)
         if parsed is not None:
             name, fields = parsed
-            self.events.add(stamp_ns, level_str, msg.name, name, fields)
+            self.events.add(log_stamp_ns(msg.stamp.sec, msg.stamp.nanosec, stamp_ns),
+                            level_str, msg.name, name, fields)
 
         if topic != "/events" and msg.level >= 40:  # ERROR or FATAL
             if len(self.error_messages) < 10:

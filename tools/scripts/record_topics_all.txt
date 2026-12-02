@@ -25,3 +25,12 @@
 
 # 6軸IMU (ジャイロ・加速度統合)
 /camera/camera/imu
+
+# ナビの判定 (停止・リカバリーの原因を後から確かめる)
+# ローカルコストマップ (RPP と経路の塞がりの判定が見るもの)。塞がりの判定が購読しているので、配信は増えない
+/local_costmap/costmap_raw
+# 採用した経路 (CommitPath)。採用したときだけ出る
+/navigation/committed_path
+# controller_server の速度指令 (collision_monitor の前)
+/cmd_vel_nav
+/collision_monitor_state

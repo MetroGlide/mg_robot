@@ -8,6 +8,7 @@
 #   OUT=<file>       指定ファイルパスに出力する
 
 .PHONY: bag-summary bag-plot-gnss bag-plot-gnss-map bag-plot-scans bag-eval-slam bag-gnss-map-offset gnss-map-offset-analyze bag-eval-localization log-events \
+        bag-nav-replay bag-eval-nav-replay \
         calib-camera bag-calib-camera bag-eval-depth-ghost
 
 define _resolve_bag_output_opts
@@ -102,6 +103,33 @@ gnss-map-offset-analyze: ## 地図と GNSS のずれを全体・グループご�
 #   例: make bag-eval-localization BAG=<bag> GT_DIR=<slam_dir> MAP_GT_DIR=<map_slam_dir> FAULTS=<faults.yaml>
 bag-eval-localization: ## 自己位置推定 (EKF 融合) を評価 [BAG GT_DIR MAP_GT_DIR FAULTS TO_TOOLS]
 	$(call _bag_run,,python3 /app/tools/scripts/eval_localization.py \"\$$TARGET_BAG\" $(if $(GT_DIR),--gt-dir \"$(GT_DIR)\" )$(if $(MAP_GT_DIR),--map-gt-dir \"$(MAP_GT_DIR)\" )$(if $(FAULTS),--faults \"$(FAULTS)\" )$(_resolve_bag_output_opts) $(OPTS))
+
+# 実機の rosbag の区間を再生し、ナビゲーションをオープンループで動かして記録する (tools/doc/nav_replay.md)。
+#   BAG=<bag>              必須。実機の rosbag
+#   START=<秒|ISO 8601>    必須。再生の始まり (bag の先頭からの経過秒か、タイムゾーンつきの時刻)
+#   DURATION=<秒>          必須。再生する長さ
+#   PLANNING_MAP=<yaml>    必須。その区間の計画用地図 (コンテナ内のパス)
+#   WAYPOINT=<yaml>        必須。走行で使った waypoint.yaml
+#   OUT=<dir>              必須。出力先 (コンテナ内のパス。存在しないこと)
+#   NAV2_PARAMS=<yaml>     差し替える nav2_params.yaml / LASER_FILTER=<yaml> 差し替える LiDAR の前処理の設定
+#   RATE=<倍率> / EVENTS=<csv>
+bag-nav-replay: ## rosbag でナビゲーションを再生する [BAG START DURATION PLANNING_MAP WAYPOINT OUT NAV2_PARAMS LASER_FILTER RATE]
+	@if [ -z "$(BAG)" ] || [ -z "$(START)" ] || [ -z "$(DURATION)" ] || [ -z "$(PLANNING_MAP)" ] || [ -z "$(WAYPOINT)" ] || [ -z "$(OUT)" ]; then \
+	  echo 'エラー: BAG START DURATION PLANNING_MAP WAYPOINT OUT を指定してください (tools/doc/nav_replay.md)' >&2; exit 1; fi
+	$(COMPOSE) run --rm --no-deps -e BAG="$(BAG)" -e START="$(START)" -e DURATION="$(DURATION)" \
+	  -e PLANNING_MAP="$(PLANNING_MAP)" -e WAYPOINT_YAML="$(WAYPOINT)" -e OUT_DIR="$(OUT)" \
+	  $(if $(NAV2_PARAMS),-e NAV2_PARAMS="$(NAV2_PARAMS)" )$(if $(LASER_FILTER),-e LASER_FILTER="$(LASER_FILTER)" )$(if $(RATE),-e RATE="$(RATE)" )$(if $(EVENTS),-e EVENTS_CSV="$(EVENTS)" )\
+	  develop bash /app/tools/scripts/nav_replay.sh
+
+# ナビの再生の結果を、実機の記録と比べる (tools/doc/nav_replay.md)。
+#   BAG=<bag>                     必須。元の rosbag
+#   REPLAYS="<名前>=<dir> ..."    必須。再生の出力 (コンテナ内のパス。並べると変種どうしも比べる)
+#   OUT_DIR=<dir>                 出力先 (既定: 最初の再生の出力)
+bag-eval-nav-replay: ## ナビの再生の結果を実機と比べる [BAG REPLAYS OUT_DIR OPTS]
+	@if [ -z "$(BAG)" ] || [ -z "$(REPLAYS)" ]; then \
+	  echo 'エラー: BAG と REPLAYS を指定してください (tools/doc/nav_replay.md)' >&2; exit 1; fi
+	$(COMPOSE) run --rm --no-deps develop python3 /app/tools/scripts/eval_nav_replay.py "$(BAG)" $(REPLAYS) \
+	  $(if $(OUT_DIR),--output-dir "$(OUT_DIR)" )$(OPTS)
 
 # イベントログ (evt=...) を、時刻順の表にする (doc/monitoring.md)。
 #   LOGS=<dir...>   ログのディレクトリ (develop コンテナ内のパス。make log-collector のログと make logs-export のログ)。

@@ -57,7 +57,10 @@ bt_navigator:
     odom_topic: /odom
     default_bt_xml_filename: "navigate_w_replanning_and_recovery.xml"
     bt_loop_duration: 10
-    default_server_timeout: 20
+    # BT のアクション (FollowPath・ComputePathToPose・Spin など) が、サーバーのゴールの受理を待つ時間 [ms]。
+    # 超えるとそのアクションは失敗し、FollowPath ならリカバリーに入る。短いと、CPU が高い時に受理が遅れただけで、
+    # 障害物が無いのにリカバリーに入る。待つ間は BT の周期が止まるが、止まるのはサーバーの応答が遅いときだけ
+    default_server_timeout: 200
     enable_groot_monitoring: True
     groot_zmq_publisher_port: 1666
     groot_zmq_server_port: 1667

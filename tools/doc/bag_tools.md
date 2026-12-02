@@ -33,7 +33,7 @@ make bag-summary BAG=/path/to/bag  # 指定 rosbag を解析
 | :--- | :--- |
 | OK 以外になった診断の一覧 (最後と最悪のレベル、WARN・ERROR・STALE だった秒数) | `/diagnostics_agg` があればそれ、無ければ `/diagnostics` |
 | レベルの変化 (時刻・診断・変化・メッセージ。古い順で 30 件まで) | 同上 |
-| イベント (`evt=...`) の数と、WARN 以上のイベントの一覧 | `/rosout` と `/events` (同じイベントは 1 回) |
+| イベント (`evt=...`) の数と、WARN 以上のイベントの一覧 | `/rosout` と `/events` (同じイベントは 1 回。ログ自身の打刻で見分ける) |
 
 集計は `tools/common/status_timeline.py` (ROS 不要)。イベントの書式は [doc/monitoring.md](../../doc/monitoring.md)。詳しく見るときは `make log-events BAG=<bag>` で時系列にできます。
 
@@ -179,7 +179,7 @@ python3 tools/scripts/diff_bag_list.py /path/to/record_topics.txt
 | ファイル | 使われ方 |
 | :--- | :--- |
 | `record_topics_slam.txt` | `-m slam` (軽量版) |
-| `record_topics_all.txt` | `-m all` (全センサ版) |
+| `record_topics_all.txt` | `-m all` (全センサ版)。停止・リカバリーの原因を後から確かめるナビの判定のトピック (ローカルコストマップ `costmap_raw`、採用した経路、`controller_server` の速度指令、`collision_monitor` の状態) も含む。ローカルコストマップは数十 KB/s で、全体の容量に比べて小さい |
 | `record_topics_stereo.txt` | `-m stereo` (ステレオ評価版)。`record_topics_all.txt` に足す分だけを書く |
 | `record_topics.txt` | モードの一覧が見つからないときのフォールバック。`diff_bag_list.py` の例にも使う |
 | `record_topics_sim.txt` | シミュレータ用の一覧。`record.sh` は自動では読まない (`-f` で指定する) |
