@@ -1,7 +1,7 @@
 import pytest
 
 from tools.common.status_timeline import (
-    EventSummary, LevelTimeline, has_status_section, level_name, level_value, pick_timeline,
+    EventSummary, LevelTimeline, has_status_section, level_name, level_value, log_stamp_ns, pick_timeline,
     status_section_lines)
 
 SEC = 1_000_000_000
@@ -82,6 +82,19 @@ def test_event_summary_deduplicates_rosout_and_events():
     s = e.summary()
     assert s['counts'] == {'watchdog.stale': 1}
     assert len(s['notable']) == 1
+
+
+def test_log_stamp_dedups_copies_recorded_at_different_times():
+    # /rosout と /events の写しは、bag の記録時刻がずれても、ログの打刻が同じなら 1 回
+    e = EventSummary()
+    e.add(log_stamp_ns(100, 5, fallback_ns=100 * SEC + 7_000_000), 'WARN', 'n', 'a.b', {'k': 'v'})
+    e.add(log_stamp_ns(100, 5, fallback_ns=100 * SEC + 9_000_000), 'WARN', 'n', 'a.b', {'k': 'v'})
+    assert e.summary()['counts'] == {'a.b': 1}
+
+
+def test_log_stamp_falls_back_when_unset():
+    assert log_stamp_ns(0, 0, fallback_ns=42) == 42
+    assert log_stamp_ns(1, 2, fallback_ns=42) == SEC + 2
 
 
 def test_pick_timeline_prefers_aggregated():

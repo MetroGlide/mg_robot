@@ -33,7 +33,7 @@ make bag-summary BAG=/path/to/bag  # 指定 rosbag を解析
 | :--- | :--- |
 | OK 以外になった診断の一覧 (最後と最悪のレベル、WARN・ERROR・STALE だった秒数) | `/diagnostics_agg` があればそれ、無ければ `/diagnostics` |
 | レベルの変化 (時刻・診断・変化・メッセージ。古い順で 30 件まで) | 同上 |
-| イベント (`evt=...`) の数と、WARN 以上のイベントの一覧 | `/rosout` と `/events` (同じイベントは 1 回) |
+| イベント (`evt=...`) の数と、WARN 以上のイベントの一覧 | `/rosout` と `/events` (同じイベントは 1 回。ログ自身の打刻で見分ける) |
 
 集計は `tools/common/status_timeline.py` (ROS 不要)。イベントの書式は [doc/monitoring.md](../../doc/monitoring.md)。詳しく見るときは `make log-events BAG=<bag>` で時系列にできます。
 
