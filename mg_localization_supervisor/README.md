@@ -93,6 +93,8 @@ GNSS による初期化と自己位置監視ノードは、他のノードが立
 
 安全の信号は、EKF の姿勢の footprint と計画用地図で求める。footprint は `mg_navigation/params/nav2_params.yaml` のコストマップと同じ (テストで確かめる)。
 
+姿勢の連続性 (`continuity`、状態の `pose_continuous`) は、EKF の姿勢とホイールオドメトリで求める。`global_costmap` の `keepout_escape_layer` が、計画用地図の障害物の縁に入ったときに、照合を待たずに縁から出てよいかの判断に使う ([mg_navigation](../mg_navigation/doc/costmap_and_collision.md#計画用地図の障害物の縁からの脱出-keepout_escape_layer))。窓としきい値は、実機の走行の記録から `tools/scripts/eval_pose_continuity.py` で、正常な走行で「連続でない」とされる周期の割合を見て決める (根拠は `supervision.yaml` のコメント)。照合で止まる場面が多すぎればしきい値を上げ、跳んで入った自己位置を信じて縁から出た例があれば下げる。
+
 | プロファイル | 内容 |
 | :--- | :--- |
 | `notify_only` | 検知と通知だけにする (自動復旧しない)。判定は基本設定のまま。watchdog と並行して動かすときの既定 |

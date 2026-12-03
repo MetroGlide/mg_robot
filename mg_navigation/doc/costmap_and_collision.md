@@ -11,7 +11,7 @@ Nav2 の他の部分は [architecture.md](./architecture.md)。値は `params/na
 | 座標系 | `odom` (ローリングウィンドウ) | `map` |
 | 更新 | 高め (障害物への追従) | 低め |
 | 地図 | なし | `/planning_map` (`static_layer`) |
-| レイヤー | `top_obstacle_layer`、`obstacle_stvl_layer`、`inflation_layer` | `static_layer`、`top_obstacle_layer`、`obstacle_stvl_layer`、`inflation_layer` |
+| レイヤー | `top_obstacle_layer`、`obstacle_stvl_layer`、`inflation_layer` | `static_layer`、`top_obstacle_layer`、`obstacle_stvl_layer`、`inflation_layer`、`keepout_escape_layer` |
 | 膨張 | `inflation_radius` は global より小さい | `inflation_radius` は local より大きい |
 
 - `top_obstacle_layer`: 上 LiDAR の障害物の記録と消去。入力は、前処理済みの `/scan_filtered/scan_top_lidar` (近距離のノイズと自車の点を落としたもの。[mg_drivers](../../mg_drivers/doc/laser_filters.md) の `laser_filters.launch.py`)。`obstacle_max_range` と `raytrace_max_range` は、local は短く、global は長くする。近距離の除去は前処理に一本化し、`*_min_range` は 0 にしている。
@@ -26,6 +26,35 @@ Nav2 の他の部分は [architecture.md](./architecture.md)。値は `params/na
   - グローバルの余白が大きいほど、ロボットの中心が計画用地図の占有から内接半径以内に入って計画できない場面 (自己位置のずれ) が増え、壁の近くに置いたウェイポイントへ経路が届かなくなる。余白を変えるときは、`tools/scripts/check_waypoint_clearance.py` で、占有から内接半径以内のウェイポイントを確かめる
   - `FindFreeStart` は `global_costmap` のフットプリント (グローバルの余白を含む) で出口を判定し、`IsPathClear`・`IsPathBlocked` は `local_costmap` のフットプリントで判定する
 - 膨張の `cost_scaling_factor` は、RPP のコストによる減速と同じ値にする ([rpp_tuning.md](./rpp_tuning.md))。
+
+### 計画用地図の障害物の縁からの脱出 (`keepout_escape_layer`)
+
+自己位置のずれで、ロボットの中心が計画用地図の障害物の縁 (NavFn が通れない、膨張の内接の帯と致死) に入ると、グローバルプランナは始点から出られず計画に失敗する。同じゴールへの経路を持っていれば、その経路を RPP (ローカルコストマップだけを見る) で走り続けられるが、ゴールが変わる (通過点の切り替え) と経路がなくなり、止まってリカバリーに入る。`queue_wait` のリカバリーは待つだけなので、そのまま止まり続ける。
+
+`keepout_escape_layer` (`mg_navigation::costmap_plugins::KeepoutEscapeLayer`) は、`global_costmap` の `inflation_layer` の後ろで、次のときだけ縁の帯を通れる最大のコスト (252) に下げる。BT によらず (`queue_wait` でも) 効く。
+
+1. **入った時点**: このレイヤーの直前のコストマップで、ロボットの中心のセルが通れないセル (253 以上、未知を除く) になった周期。
+2. **信じてよいか**: 入った後に作られた自己位置監視の状態 (`/localization/status`) が `NORMAL` で、`pose_continuous` (直近の窓で姿勢が跳んでいない。[mg_localization_supervisor](../../mg_localization_supervisor/README.md)) が真なら信じる。跳びの判定は自己位置監視が持ち、このレイヤーは計算しない (判定は発信元で 1 回だけ行う)。
+   - 判定は、縁から出るまで保つ。跳んで入ったなら、窓が過ぎて跳びを忘れても信じない。入った後に照合が決着したら (`verify_result` が `confirmed`・`relocated`) 信じる
+   - 信じる判定の間でも、状態が `NORMAL` でない・古い (`max_age`) ときは下げない
+   - 自己位置監視がいない (状態が来ない) ときは下げない (今の動き)
+3. **下げるセル**: 中心から続く通れないセルのうち、通れるセルからの道のり (下げられるセルの中だけを通る) が `max_escape_depth` 以内のもの。致死は計画用地図 (`static_layer`) の致死だけを下げ、センサの障害物の致死は壁として残す (膨張の 253 は下げる)。中心がそれより深いときは何も下げない。
+4. **戻し方**: 下げた窓と、ロボットの周りの窓は、毎周期 下の層に書き直させる (更新の範囲に含める)。縁から出れば、次の周期に元の値に戻る。
+
+今の仕組みとの関係:
+
+- 信じて下げている間は、`FindFreeStart` (フットプリントの外周と致死で判定) が「めり込んでいない」と判断し、リカバリーの `EscapeKeepout` (照合してから脱出) は働かない。跳んで入ったとき、深く入ったときは、今までどおり `EscapeKeepout` が扱う
+- NavFn は 252 のセルを、空きの約 5 倍の重みで通る。経路は帯の外へ最短で出る
+- 自己位置監視の安全の信号 (`footprint_in_lethal`) は `/planning_map` から求めるので、このレイヤーの影響を受けない
+
+負荷と戻し方: ふだんは周期ごとに中心のセルを 1 つ見るだけ。下げる間は、`max_escape_depth` の範囲の窓の探索だけ。`ros2 param set /global_costmap/global_costmap keepout_escape_layer.enabled false` で、実行中に今の動きに戻せる (`max_escape_depth` も実行中に変えられる)。
+
+ログ (`global_costmap`): 入った時点の判定 (`evt=nav.keepout_escape state=trusted|untrusted reason=continuous|verified|jump|not_normal|stale depth=<中心から通れるセルまで [m]>`)、下げ始め・終わり (`state=on lowered=<セル数>`・`state=off`)、深くて下げられないとき (`state=too_deep`)。
+
+実機での確かめと調整:
+
+- `state=trusted` と `untrusted` の回数と `depth` を見る。照合で止まる場面が多すぎれば、自己位置監視の `continuity` のしきい値を上げる。跳んで入った自己位置を信じて縁から出た例があれば下げる ([mg_localization_supervisor](../../mg_localization_supervisor/README.md))
+- `max_escape_depth` は、照合なしで禁止領域を横切ってよい深さ。経路が仮想障害物の中を長く通っていたら小さくする
 
 ## グローバルプランナ
 

@@ -363,7 +363,7 @@ global_costmap:
       # NavFn は点ロボットとして計画し、フットプリントを膨張の内接半径 (原点から最も近い辺 + この余白) でしか
       # 考えない。内接半径を車体の半幅 (広い後側) 以上にして、車体より狭い隙間 (コーンの間など) を通れないセルにする。
       # 小さいと、通れない隙間へ経路を引いて RPP が詰まる。大きいほど、ロボットの中心が計画用地図の占有から
-      # 内接半径以内に入って計画できない場面が増える。
+      # 内接半径以内に入って計画できない場面が増える (浅いときは keepout_escape_layer が扱う)。
       # FindFreeStart の出口の判定も、この余白を含むフットプリントで行う。
       # 変えるときは、tools/scripts/check_waypoint_clearance.py で、占有から内接半径以内のウェイポイントを確かめる。
       footprint_padding: 0.1
@@ -377,6 +377,8 @@ global_costmap:
           "obstacle_stvl_layer",
           # "denoise_layer",
           "inflation_layer",
+          # inflation_layer の後ろに置く (膨張の勾配は下げる前の地図で付ける)
+          "keepout_escape_layer",
         ]
 
       # filters: ["speed_filter"]
@@ -474,6 +476,22 @@ global_costmap:
         # NavFn は勾配に沿って障害物から離れた経路を引く。勾配を長くすると迂回が大きくなる。
         cost_scaling_factor: 3.0
         inflation_radius: 1.0
+
+      # 自己位置のずれでロボットの中心が計画用地図の障害物の縁 (NavFn が通れない内接の帯と致死) に入ったとき、
+      # 自己位置監視が跳んでいないと判定していれば (/localization/status の pose_continuous)、中心から続く縁の帯を
+      # 通れる最大のコストに下げ、ゴールが変わった直後でも、止まらずに縁から出る経路を引けるようにする
+      # (mg_navigation/doc/costmap_and_collision.md)。ros2 param set で enabled を false にすると、今の動きに戻る。
+      keepout_escape_layer:
+        plugin: "mg_navigation::costmap_plugins::KeepoutEscapeLayer"
+        enabled: True
+        # 下げてよい深さ [m] (中心から、通れるセルまでの道のり)。禁止領域をどこまで横切って出てよいかの上限。
+        # これより深く入ったときは下げず、リカバリーの EscapeKeepout (照合してから脱出) に任せる
+        max_escape_depth: 1.0
+        # 致死を下げてよい層 (計画用地図)。センサの障害物の致死は下げない
+        static_layer: "static_layer"
+        status_topic: "/localization/status"
+        # 状態を信じる古さの上限 [s] (自己位置監視の状態の周期より長くする)
+        max_age: 3.0
 
       speed_filter:
         plugin: "nav2_costmap_2d::SpeedFilter"

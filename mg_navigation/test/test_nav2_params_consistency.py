@@ -81,6 +81,17 @@ def _padded_footprint(footprint, padding):
     return [(pad(x), pad(y)) for x, y in footprint]
 
 
+def test_keepout_escape_layer_runs_after_inflation_only_in_the_global_costmap(params):
+    # 膨張の勾配は下げる前の地図で付ける。ローカル (センサだけ) には計画用地図の障害物がない
+    global_ = params['global_costmap']['global_costmap']['ros__parameters']
+    local = params['local_costmap']['local_costmap']['ros__parameters']
+    plugins = global_['plugins']
+    assert plugins[-1] == 'keepout_escape_layer'
+    assert plugins.index('inflation_layer') < plugins.index('keepout_escape_layer')
+    assert global_['keepout_escape_layer']['static_layer'] in plugins
+    assert 'keepout_escape_layer' not in local['plugins']
+
+
 def test_global_inscribed_radius_covers_the_half_width(params):
     # NavFn は点ロボットとして計画し、フットプリントを内接半径でしか考えない。
     # 内接半径が半幅より小さいと、車体より狭い隙間を通れると誤認して経路を引く
