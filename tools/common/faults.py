@@ -59,6 +59,11 @@ gnss_bias_field は、場所で変わる GNSS のずれ (地図の歪みや、�
 同じ種類の故障が同時に作用するときは、定義の順で最初のものだけを使う (gnss_bias と gnss_bias_field は別の種類
 なので足し合わせる)。trigger の故障で常時の故障を一時的に置き換えるときは、trigger の故障を先に書く。
 
+amcl_off は故障ではなく走行の手順の再現で、区間の間、ウェイポイントの amcl_off と同じ要求元で AMCL のゲートを閉じる
+(事前地図のない区間を AMCL を止めて通るときの、自己位置監視の休止と、戻すときの照合を確かめる)。
+scan_halt と組み合わせると、地図と合わない区間を、スキャンが届かないことで代わりに作れる。
+    - {type: amcl_off, start: 60.0, end: 360.0}
+
 区間の故障は、start と end の代わりに trigger: <名前> を与えると、時刻ではなく外からの指示で入れ切りする
 (Gazebo のシナリオで、ロボットが指定の場所に来たときに入れる)。trigger は allow_triggers を指定して
 読み込んだときだけ使える。再生評価は時刻でしか入れられないので、trigger があれば読み込みで失敗させる。
@@ -89,6 +94,7 @@ REQUIRED_PARAMS: Dict[str, List[str]] = {
     "scan_occlude": ["count", "width_m", "range_m"],
     "gnss_accuracy": ["std_m"],
     "gnss_bias_field": ["anchor", "points"],
+    "amcl_off": [],
 }
 INSTANT_TYPES = {"kidnap", "manual_pose"}
 

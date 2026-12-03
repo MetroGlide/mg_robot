@@ -102,6 +102,38 @@ export function isGoalBtMode(value: string): value is GoalBtMode {
   return GOAL_BT_OPTIONS.some((option) => option.value === value);
 }
 
+/** シーケンスの走行モード (ウェイポイントの set_navigation_mode と同じ)。 */
+export type SequenceMode = "normal" | "queue_wait" | "keep_moving";
+
+export const SEQUENCE_MODE_OPTIONS: { value: SequenceMode; label: string }[] = [
+  { value: "normal", label: "Normal" },
+  { value: "queue_wait", label: "Queue wait" },
+  { value: "keep_moving", label: "Keep moving" },
+];
+
+export function isSequenceMode(value: string): value is SequenceMode {
+  return SEQUENCE_MODE_OPTIONS.some((option) => option.value === value);
+}
+
+export type SpeedLimitInput =
+  { ok: true; value: number } | { ok: false; error: string };
+
+/** 速度の上限の入力 [m/s] を数にする。0 は上限なし。空・負・数でないものは受け付けない。 */
+export function parseSpeedLimit(text: string): SpeedLimitInput {
+  const trimmed = text.trim();
+  const value = Number(trimmed);
+  if (trimmed === "" || !Number.isFinite(value) || value < 0) {
+    return { ok: false, error: "0 以上の数 [m/s] を入れてください (0 は上限なし)" };
+  }
+  return { ok: true, value };
+}
+
+/** 速度の上限 [m/s] の表示。0 以下は上限なし。 */
+export function formatSpeedLimit(limit: number | null): string {
+  if (limit === null) return "不明";
+  return limit > 0 ? `${limit.toFixed(2)} m/s` : "上限なし";
+}
+
 export interface ActionResult {
   ok: boolean;
   text: string;

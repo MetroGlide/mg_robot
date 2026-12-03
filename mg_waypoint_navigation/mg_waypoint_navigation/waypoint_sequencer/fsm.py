@@ -25,6 +25,7 @@ from mg_waypoint_navigation.waypoint_sequencer.navigator import (
     WaypointNavigator,
 )
 from mg_waypoint_navigation.waypoint_sequencer.progress_monitor import ProgressStatus
+from mg_waypoint_navigation.waypoint_sequencer.speed_limit import SpeedLimitRequester
 from mg_waypoint_navigation.waypoint_sequencer.states import (
     ALLOWED_TRANSITIONS,
     CommandResult,
@@ -48,6 +49,9 @@ MANUAL_GOAL_STATES = frozenset({
     SequencerState.GOAL_REACHED,
     SequencerState.ERROR,
 })
+
+# 走行モードを手動で変えられるシーケンスの状態 (Nav2 のゴールがないときに限る)
+MODE_CHANGE_STATES = MANUAL_GOAL_STATES | {SequencerState.SUSPENDED}
 
 
 class CountdownTimer:
@@ -322,6 +326,43 @@ class WaypointSequencerFSM:
                 navigation_mode=navigation_mode,
             )
             return CommandResult(True, "OK")
+
+    def set_navigation_mode(self, mode: str) -> CommandResult:
+        """シーケンスの走行モードを変える (set_navigation_mode アクションと同じ。Web UI などの手動の操作用)。
+
+        Nav2 のゴールがないとき (IDLE / GOAL_REACHED / ERROR / SUSPENDED。手動ゴールの実行中を除く) だけ受け付け、
+        次のゴールから効く。走行中に変えると、走っているゴールの BT と global_costmap の層が食い違うため。
+        """
+        with self._lock:
+            rejection = self._mode_change_rejection(mode)
+        if rejection is not None:
+            return CommandResult(False, rejection)
+        # サービスの応答待ちの間も stop などを受けられるよう、ロックの外で呼ぶ
+        ok, message = self._executor.costmap_switcher.set_global_obstacle_layers(mode != "queue_wait")
+        if not ok:
+            return CommandResult(False, message)
+        with self._lock:
+            rejection = self._mode_change_rejection(mode)
+            if rejection is not None:
+                return CommandResult(False, rejection)
+            before, self._navigation_mode = self._navigation_mode, mode
+            self._publish_navigation_mode()
+        self._events.info("sequencer.navigation_mode_changed", mode=mode, before=before, source="service")
+        return CommandResult(True, f"navigation mode: {mode}")
+
+    def _mode_change_rejection(self, mode: str) -> Optional[str]:
+        """ロック保持中に呼ぶ。走行モードを変えられない理由。変えられるなら None。"""
+        if mode not in NAVIGATION_MODES:
+            return f"Unknown navigation mode {mode!r}; expected one of {NAVIGATION_MODES}"
+        if self._state not in MODE_CHANGE_STATES or self._manual_goal_active or self._navigator.has_live_goal:
+            return (f"Cannot change the navigation mode in state {self._state.value} while a goal is running; "
+                    "pause or stop first")
+        return None
+
+    @property
+    def speed_limiter(self) -> SpeedLimitRequester:
+        """ウェイポイントで指定する速度の上限 (set_speed_limit アクションと ~/set_speed_limit の共通の経路)。"""
+        return self._executor.speed_limiter
 
     def _manual_goal_rejection(self, navigation_mode: str) -> Optional[str]:
         """ロック保持中に呼ぶ。手動ゴールを受け付けられない理由。受け付けられるなら None。"""

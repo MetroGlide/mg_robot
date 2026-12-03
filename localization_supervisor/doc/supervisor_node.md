@@ -30,6 +30,7 @@
 | TF | アダプタが引く座標 | | センサの取り付け位置など |
 | 購読 | 設定 (基本設定とすべてのプロファイル) の `external_reinit.topics` | `geometry_msgs/PoseWithCovarianceStamped` | 外からの再初期化 (下記)。AMCL 検証ゲートを使うときは購読しない |
 | 購読 | 設定の `gate.manual_pose_topic` | `geometry_msgs/PoseWithCovarianceStamped` | 手動の初期姿勢 (AMCL 検証ゲートを使うとき) |
+| 購読 | 設定の `suspension.topic` | `localization_supervisor_msgs/GateState` | ゲートの調停ノードの状態。推定器を外から止めている間を知る (下記) |
 | 配信 | 設定の `output.status_topic` | `localization_supervisor_msgs/LocalizationStatus` | 周期ごとの状態 |
 | 配信 | 設定の `recovery.resetters` | 送り先ごと | 選んだ姿勢 ([plugins.md](./plugins.md#再初期化の送り先-poseresetter)) |
 | 配信・サービス | 設定の `recovery.actuators` | 出力部ごと | ゲートの開閉、停止要求など ([plugins.md](./plugins.md#出力部-actuator)) |
@@ -45,6 +46,7 @@
 - `hold_requested`: 除外してから戻すまで、走行を止めてほしい
 - `footprint_in_lethal` / `lethal_depth_m`: 安全の信号 ([design.md](./design.md#安全の信号))。設定に `safety` が無いか、地図・姿勢が無いときは、`false` / `-1`
 - `pose_continuous`: 姿勢の連続性 ([design.md](./design.md#姿勢の連続性))。設定に `continuity` が無いか、判定できないときは `false`。診断の値にも出す
+- `suspended_by`: 推定器を外から止めている要求元 (下記)。空なら止めていない。診断の値にも出す
 
 ## 復旧
 
@@ -56,6 +58,18 @@
 
 - **自己位置監視自身の再初期化**: 送った再初期化のメッセージは、トピックとヘッダの時刻で見分けて、外からの再初期化として扱わない。
 - **戻し方**: `recovery_enabled: false` にする (通知だけ)、プロファイルを替える、対処の設定を外す。
+
+## 推定器を外から止めている間
+
+設定の `suspension` があるとき、`suspension.topic` (ゲートの調停ノードの状態) で、`suspension.requesters` のどれかが推定器のゲートを閉じている間を、走行の手順が推定器を意図して止めている間とする。止めると決めた区間では推定器がずれてよいので、その間は自己位置監視が推定器を疑って止めたり補正したりしない。
+
+- `suspension.disabled_detectors` の判定を外す (判定できないとして出す)。残した判定は判定とイベント (`check_changed`) だけ出し、総合を進めない。状態は `NORMAL` のまま (止めた時点で復旧の途中なら、`NORMAL` に戻して復旧をやめる)。
+- 信頼できる周期としない。アンカーと残差の標本を残さないので、残差の分散の倍率は止める前の値のまま保つ (融合の結果が、止めていない情報源に引かれて動く間の差を学ばない)。
+- 走行制約の自己位置状況は正常 (照合で確かめないまま走った距離では未観測にしない)。
+- AMCL 検証ゲートは休止する ([motion_gate.md](./motion_gate.md#推定器を外から止めている間))。やめたら、AMCL 検証ゲートが照合で決めてから推定器を戻し、決着を検証要求の結果として状態に出す。自己位置監視は、外した判定の内部状態と累積を捨てて `grace.after_reset_sec` の猶予を置く。
+- 自己位置監視自身の窓口は、止めた要求元と別に、休止の間も閉じる (やめた直後に、照合の前の推定器を融合に入れない)。ゲートの調停ノードのイベント `gate.changed` は、自己位置監視が閉じるので warn になる。
+- イベント: `<prefix>.estimator_suspended` (`by`、`state`: 止める前の状態)、`<prefix>.estimator_resumed`。
+- 戻し方: 設定の `suspension` を消す。
 
 ## 想定外への対処
 
@@ -76,6 +90,8 @@
 | `<prefix>.map_changed` | info | `sources` |
 | `<prefix>.lethal` | 入ったら warn、出たら info | `in_lethal`、`fraction`、`depth_m` |
 | `<prefix>.profile_changed` | info | `from`、`to` |
+| `<prefix>.estimator_suspended` | info | 推定器を外から止めた: `by` (止めた要求元)、`state` (止める前の状態) |
+| `<prefix>.estimator_resumed` | info | 推定器を外から止めるのをやめた |
 | `<prefix>.check_changed` | info | 判定のインスタンスが正常と異常の間で変わったとき(判定できない周期は飛ばす): `check`、`to` (`normal` / `anomaly`)、`score`、判定の値 `v_<名前>` |
 | `<prefix>.residual_changed` | 大きくなったら warn、戻ったら info | 残差から求めた分散の倍率が `notify_scale` 以上になった・戻った: `residual`、`high`、`scale`、`mean_d2`、`count` |
 | `<prefix>.recovery_candidate` | info | 計画ごと・候補ごとに `origin`、`x`、`y`、`yaw`、`total`、`vetoed_by`、評価ごとの `score_<名前>` |

@@ -328,6 +328,8 @@ export interface LocalizationStatus {
   speed_limit: number
   /** センサ構成 (空は全部。例: no_lidar) */
   sensor_set: string
+  /** 推定器 (AMCL) を外から止めている要求元 (例: waypoint)。空なら止めていない */
+  suspended_by: string[]
   verify_id: number
   verify_result: string
   profile: string
@@ -415,6 +417,10 @@ export const GOAL_STATUS_COLOR: Record<number, string> = {
 }
 
 export interface Float32Msg {
+  data: number
+}
+
+export interface Float64Msg {
   data: number
 }
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib
+import math
 from dataclasses import dataclass, field
 from math import hypot
 from typing import Any, Dict, List, Optional
@@ -17,6 +18,7 @@ ACTION_TYPES = (
     "wait",
     "wait_trigger",
     "set_navigation_mode",
+    "set_speed_limit",
 )
 NAVIGATION_MODES = ("normal", "queue_wait", "keep_moving")
 
@@ -54,6 +56,9 @@ class ActionConfig:
     # set_navigation_mode
     mode: str = "normal"
 
+    # set_speed_limit (速度の上限 [m/s]。0 は上限なし)
+    speed_mps: float = 0.0
+
     def to_dict(self) -> dict:
         d: Dict[str, Any] = {"type": self.type}
         if self.type == "service":
@@ -77,6 +82,8 @@ class ActionConfig:
             pass
         elif self.type == "set_navigation_mode":
             d["mode"] = self.mode
+        elif self.type == "set_speed_limit":
+            d["speed_mps"] = self.speed_mps
         return d
 
     @classmethod
@@ -112,6 +119,8 @@ class ActionConfig:
             return cls(type=action_type)
         elif action_type == "set_navigation_mode":
             return cls(type=action_type, mode=d.get("mode", "normal"))
+        elif action_type == "set_speed_limit":
+            return cls(type=action_type, speed_mps=d.get("speed_mps"))
         else:
             return cls(type=action_type)
 
@@ -139,6 +148,13 @@ class ActionConfig:
                 raise ValueError(
                     f"set_navigation_mode.mode must be one of "
                     f"{NAVIGATION_MODES}: {self.mode!r}")
+        elif self.type == "set_speed_limit":
+            speed = self.speed_mps
+            if (isinstance(speed, bool) or not isinstance(speed, (int, float))
+                    or not math.isfinite(speed) or speed < 0):
+                raise ValueError(
+                    f"set_speed_limit.speed_mps must be zero (no limit) or "
+                    f"a positive number: {speed!r}")
 
     def _require(self, *names: str) -> None:
         for name in names:

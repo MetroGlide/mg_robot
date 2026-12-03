@@ -1,0 +1,37 @@
+version: "2.0"
+name: localization_amcl_off_mapped
+description: >
+  地図のある所で、ウェイポイントの amcl_off〜amcl_on で AMCL を止めて走る (特徴の少ない所などで AMCL を使わない区間)。
+  waypoint は localization_mapless_section と同じで、地図は warehouse のまま (北側の広間も地図にある)。障害物は置かない。
+  確かめること: 止めている間、自己位置監視が AMCL を疑って止めたり補正したりせず (状態は NORMAL のまま)、amcl_on の後の
+  照合が決着してから AMCL が戻る。地図があるので、照合はそのまま確かめる (confirmed) か小さく補正する (relocated)。
+profile: mg01
+world: warehouse
+tags: [localization, mapless, mg_sequencer]
+timeout: 600
+
+record_topics: [/sim_scenario_test/entity_poses, /amcl_pose_origin, /odom/gps, /ekf_global_odom, /odom, /localization/status, /amcl_gate_arbiter/state, /speed_limit, /cmd_vel, /initialpose, /rosout]
+
+stack_args:
+  # 自己位置監視と AMCL 検証ゲートがある構成で確かめる (休止は自己位置監視の扱い。.env によらない)
+  localization_config: supervised
+  waypoints_load_path: "pkg://mg_scenario_test/scenarios/data/mapless_section_waypoints.yaml"
+
+setup:
+  - respawn: { pose: { x: 0.0, y: 0.0, yaw: 0.0 }, settle_sec: 3.0 }
+
+run:
+  mg_sequencer:
+    waypoints_file: "pkg://mg_scenario_test/scenarios/data/mapless_section_waypoints.yaml"
+    waypoint_timeout_sec: 200
+
+monitors:
+  - localization_suspension: {}
+  - max_speed: { limit: 0.35, from_goal_started: 2, until_goal_reached: 5 }
+  - localization_hold: {}
+  # 合否に使わない記録: 止めている間のずれ
+  - pose_error: { deviation_m: 1.0 }
+
+expect:
+  - reached_all
+  - time_limit: { sec: 600 }

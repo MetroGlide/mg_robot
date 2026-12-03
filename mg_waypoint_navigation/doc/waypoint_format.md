@@ -60,7 +60,7 @@ waypoints:
 
 #### 例: 自己位置監視のプロファイルを切り替える
 
-区間によって、自己位置監視の判定の組み合わせや自動復旧の有無を変えたいときは、自己位置監視のサービス `set_profile` を `service` で呼ぶ。`profile` が空なら基本設定に戻る。
+区間によって、自己位置監視の判定の組み合わせや自動復旧の有無を変えたいときは、自己位置監視のサービス `set_profile` を `service` で呼ぶ。`profile` が空なら基本設定に戻る (起動時に指定したプロファイルも外れる。起動時の組に戻すときは、その名前を書く)。
 
 ```yaml
 - type: service
@@ -75,7 +75,24 @@ waypoints:
 - 切り替えると、自己位置監視は作り直される。状態は NORMAL に戻り、復旧の起点 (アンカー) とスキャンの一致率の基準は捨てられる。止まっているウェイポイントで切り替え、自己位置の復旧中は避ける。
 - プロファイルは、走行が終わっても残る。区間の終わりで、空の `profile` に戻す。`amcl_on` と `amcl_off` のように、切り替えた側が戻す責任を持つ。
 - 自己位置監視が起動していない (`localization_monitor:=watchdog` など) ときは、サービスがなく、失敗になる。
-- 将来の拡張: `amcl_off` の区間で、自己位置監視が自動で AMCL の判定を外す案が [doc/ideas](../../doc/ideas/localization_gate_awareness.md) にある。
+- AMCL を止める区間 (`amcl_off`〜`amcl_on`) のために切り替える必要はない (下記)。
+
+#### 例: AMCL を止める区間
+
+地図のない所や特徴の少ない所など、AMCL を使わない区間は、入口の WP で AMCL を切り、出口の WP で入れる。
+
+```yaml
+- type: service            # 入口 (amcl_off)
+  service: /amcl_gate_arbiter/waypoint/change_publish_state
+  srv_module: std_srvs.srv
+  srv_class: SetBool
+  request: {data: false}
+```
+
+- 区間の中は、ホイールオドメトリと GNSS で走る。自己位置監視は AMCL の休止として扱い、AMCL とスキャンの判定を外し、照合も補正も復旧もしない ([mg_localization_supervisor](../../mg_localization_supervisor/README.md#amcl-のゲートの調停-amcl_gate_arbiter))。
+- 出口で `data: true` を送ると、自己位置監視が地図照合で確かめてから AMCL を戻す。出口の WP は、地図のある側の、スキャンが地図とよく合う (特徴の多い) 所に置く。照合で決まらない間は、ホイールオドメトリと GNSS のまま走りながら照合を続ける。
+- 入口・出口の WP は、アクションのために一旦止まる。止まってよい所に置く。
+- 途中の WP から走り直すとき (`~/set_next_waypoint_index`) は、入口のアクションを通らない。区間の中から走り直すときは、Web UI の「Actions」で AMCL を切ってから始める。
 
 ### type: publish — トピックパブリッシュ
 
@@ -154,6 +171,23 @@ MMI の物理スイッチ (`mmi_switch_node`、[mg_drivers](../../mg_drivers/REA
 - モードは次の `set_navigation_mode` まで保たれる。区間で使うときは、入口の WP で切り替え、出口の WP で `normal` に戻す (間の WP には書かない)
 - アクションを持つ WP では、通過点でも到達時にゴールを取り消してアクションを実行するので、そこで一旦止まる。止まると危険な場所 (横断歩道の上など) には置かない
 - 各モードの動きは [architecture](./architecture.md#衝突対応)
+- 途中の WP から走り直すときは、入口のアクションを通らない。Web UI (または `~/set_navigation_mode`) で合わせてから始める
+
+### type: set_speed_limit — 速度の上限
+
+```yaml
+- type: set_speed_limit
+  speed_mps: 0.3
+```
+
+| フィールド | 型 | デフォルト | 説明 |
+| :--- | :--- | :--- | :--- |
+| `speed_mps` | float | (必須) | 経路追従 (RPP) の速度の上限 [m/s]。`0` は上限なし。負の値は読み込みで拒否する |
+
+- 上限は次の `set_speed_limit` まで保たれ、走行の開始・停止でも戻らない (走行モードと同じ)。区間で使うときは、入口の WP で下げ、出口の WP で `0` に戻す
+- 自己位置監視の速度の上限 (走行制約・センサ構成) とは、速度の上限の調停 (`mg_navigation` の `speed_limit_arbiter`) で小さい方が効く ([mg_navigation](../../mg_navigation/README.md))
+- 効くのは Nav2 の経路追従だけ。リカバリーの後退・首振りと、手動操作は対象外
+- 途中の WP から走り直すときは、Web UI (または `~/set_speed_limit`) で合わせてから始める
 
 ---
 
@@ -219,7 +253,7 @@ waypoints:
 1. waypoint-tool の `Settings > Option Schema` の **Import** から
    [`mg_waypoint.schema.json`](../waypoint_tool/mg_waypoint.schema.json) を読み込む。
    `navigation`（`is_through_point` / `through_tolerance`）と `on_reached_actions`
-   （本ドキュメントの7種類のアクション）が Inspector に入力フォームとして現れる。
+   （本ドキュメントの8種類のアクション）が Inspector に入力フォームとして現れる。
 2. `Settings > Export Templates` の **Import** から
    [`mg_waypoint_v2.wpt_template`](../waypoint_tool/mg_waypoint_v2.wpt_template) を読み込む。
    エクスポート時にこのテンプレートを選ぶと、本ドキュメントの v2.0 形式で YAML が出力される。

@@ -345,4 +345,14 @@ def generate_launch_description():
     ld.add_action(load_nodes)
     ld.add_action(load_composable_nodes)
 
+    # 速度の上限の調停 (自己位置監視とウェイポイントの上限の小さい方を controller_server に出す)。
+    # controller_server を起動する経路では必ず起動する (起動しないと、要求元の上限が届かない)
+    ld.add_action(Node(
+        package='mg_navigation',
+        executable='speed_limit_arbiter_node.py',
+        name='speed_limit_arbiter',
+        parameters=[os.path.join(mg_navigation_dir, 'params', 'speed_limit_arbiter.yaml'),
+                    {'use_sim_time': use_sim_time}],
+        output='screen'))
+
     return ld

@@ -1,0 +1,7 @@
+# 事前地図のない区間を、AMCL を止めて (ウェイポイントの amcl_off〜amcl_on) 300 s 通る再現。
+# 地図と合わない区間を、スキャンが届かないことで代わりに作る (scan_halt)。スキャンは amcl_on の 10 s 前に戻し、
+# AMCL は区間の入口の姿勢のまま、ずれた状態で amcl_on を迎える。自己位置監視が休止し、戻すときの照合で
+# AMCL と EKF を正しい姿勢に合わせるかを確かめる (scan_halt_300s は AMCL を止めない対照)。時刻は再生開始からの経過秒。
+faults:
+  - {type: amcl_off, start: 60.0, end: 360.0}
+  - {type: scan_halt, start: 60.0, end: 350.0}

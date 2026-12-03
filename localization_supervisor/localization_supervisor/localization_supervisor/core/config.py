@@ -29,6 +29,7 @@ from .recovery import STANDARD_GENERATORS, STANDARD_SCORERS
 from .recovery.planner import GeneratorConfig, ObserveConfig, ScorerConfig, SelectionConfig
 from .residuals import ResidualConfig
 from .continuity import ContinuityConfig
+from .suspension import SuspensionConfig
 from .safety import SafetyConfig
 from .scan_buffer import ScanBufferConfig
 from .snapshot import HoldConfig
@@ -40,7 +41,7 @@ TOP_LEVEL_KEYS = {
     'version', 'period_sec', 'sources', 'timeline', 'detectors', 'enabled_detectors', 'fusion', 'trust',
     'state_machine', 'recovery', 'anchors', 'safety', 'continuity', 'residuals', 'grace', 'external_reinit', 'events',
     'output',
-    'profiles', 'gate', 'conduct', 'sensor_sets',
+    'profiles', 'gate', 'conduct', 'sensor_sets', 'suspension',
 }
 GATE_KEYS = {
     'enabled', 'observe_only', 'period_sec', 'settings', 'closers', 'map_match', 'scan_buffer', 'initial_search',
@@ -130,6 +131,8 @@ class SupervisorConfig:
     sensor_sets: List[SensorSetConfig] = field(default_factory=list)
     # 手動の初期姿勢のトピック (AMCL 検証ゲートがあるときにノードが購読する)
     manual_pose_topic: str = ''
+    # 推定器を外から止めている間の扱い (なければ、外から止めても何もしない)
+    suspension: Optional[SuspensionConfig] = None
     period_sec: float = 1.0
     startup_grace_sec: float = 0.0
     grace_after_recovery_sec: float = 0.0
@@ -617,6 +620,24 @@ def _detector_names(names: List[str], detectors: Mapping[str, DetectorConfig], w
     return [name for name in names if detectors[name].enabled]
 
 
+def _parse_suspension(raw: Any, detectors: Mapping[str, DetectorConfig]) -> Optional[SuspensionConfig]:
+    if raw is None:
+        return None
+    body = _mapping(raw, 'suspension')
+    _check_keys(body, {'topic', 'requesters', 'disabled_detectors'}, 'suspension')
+    topic = body.get('topic', '')
+    if not isinstance(topic, str) or not topic:
+        raise ConfigError('suspension.topic: required')
+    requesters = _names(body.get('requesters'), 'suspension.requesters')
+    if not requesters:
+        raise ConfigError('suspension.requesters: at least one requester is required')
+    disabled = _names(body.get('disabled_detectors'), 'suspension.disabled_detectors')
+    for name in disabled:
+        if name not in detectors:
+            raise ConfigError(f'suspension.disabled_detectors: unknown detector {name!r}')
+    return SuspensionConfig(topic, requesters, disabled)
+
+
 def profile_names(profile: str) -> List[str]:
     """プロファイルの指定を名前の列にする。カンマで区切ると、左から順に重ねる。'' は基本設定。"""
     names = [name.strip() for name in profile.split(',')] if profile else []
@@ -638,9 +659,9 @@ def parse_config(
         if name not in profiles:
             raise ConfigError(f'profile {name!r} is not defined (profiles: {sorted(profiles)})')
         override = _mapping(profiles[name], f'profiles.{name}')
-        if 'profiles' in override or 'version' in override or 'gate' in override:
-            raise ConfigError(f'profiles.{name}: cannot override version, profiles or gate '
-                              '(the gate is built at startup)')
+        if any(key in override for key in ('profiles', 'version', 'gate', 'suspension')):
+            raise ConfigError(f'profiles.{name}: cannot override version, profiles, gate or suspension '
+                              '(they are built at startup)')
         merged = merge(merged, override)
     _check_keys(merged, TOP_LEVEL_KEYS, 'config')
     if merged.get('version') != CONTRACT_VERSION:
@@ -726,6 +747,7 @@ def parse_config(
         machine.recovery_enabled = False
 
     sensor_sets = _parse_sensor_sets(merged.get('sensor_sets'), sources)
+    suspension = _parse_suspension(merged.get('suspension'), detectors)
     buffers = [('gate.scan_buffer', gate.scan_buffer if gate is not None else None),
                ('recovery.scan_buffer', recovery_parts.get('scan_buffer'))]
     _check_scan_ages(buffers, sensor_sets)
@@ -747,7 +769,7 @@ def parse_config(
         anchors=anchors, safety=safety, continuity=continuity, period_sec=period_sec, **recovery_parts,
         gate=gate, gate_period_sec=gate_period_sec, manual_pose_topic=manual_pose_topic,
         conduct=_parse_conduct(_mapping(merged['conduct'], 'conduct')) if 'conduct' in merged else None,
-        sensor_sets=sensor_sets,
+        sensor_sets=sensor_sets, suspension=suspension,
         residuals=_parse_residuals(_mapping(merged.get('residuals'), 'residuals'), sources),
         startup_grace_sec=_number(grace, 'startup_sec', 0.0, 'grace'),
         grace_after_recovery_sec=_number(grace, 'after_recovery_sec', 0.0, 'grace'),

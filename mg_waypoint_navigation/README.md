@@ -55,6 +55,8 @@ GUI の [waypoint-tool](https://github.com/Chu-son/waypoint-tool) でも作れ�
 | Service | `~/reload_waypoints` | `std_srvs/Trigger` | ウェイポイントを読み込み直す |
 | Service | `~/navigate_to_pose` | `mg_msgs/SendGoal` | BT を指定して、手動でゴールを 1 つ送る |
 | Service | `~/load_map` | `mg_msgs/LoadMaps` | 測位用・計画用の地図を読み込ませる |
+| Service | `~/set_navigation_mode` | `mg_msgs/SetNavigationMode` | シーケンスの走行モードを変える (`set_navigation_mode` と同じ)。ゴールを走っていないときだけ受け付け、次のゴールから効く。途中から走り直すときの合わせ込み用 |
+| Service | `~/set_speed_limit` | `mg_msgs/SetSpeedLimit` | 速度の上限を変える (`set_speed_limit` と同じ)。いつでも受け付け、すぐ効く |
 | Subscriber | `~/set_next_waypoint_index` | `std_msgs/Int16` | 次に向かうウェイポイントを指定する |
 | Subscriber | `~/pause_request` | `mg_msgs/PauseRequest` | 停止要求 |
 | Subscriber | `/localization/status` | `localization_supervisor_msgs/LocalizationStatus` | 自己位置監視の状態。`~/activity` の自己位置の活動 (減速・復旧しながらの走行など) の入力 |
@@ -65,6 +67,8 @@ GUI の [waypoint-tool](https://github.com/Chu-son/waypoint-tool) でも作れ�
 | Publisher | `~/waypoints_markers` | `visualization_msgs/MarkerArray` | RViz2 用のマーカー |
 | Publisher | `~/loaded_maps` | `mg_msgs/LoadedMaps` | 読み込み済みの地図 |
 | Publisher | `~/navigation_mode` | `std_msgs/String` | 次のゴールで使うモードと BT |
+| Publisher | `~/speed_limit` | `std_msgs/Float64` | ウェイポイントで指定した速度の上限 [m/s] (0 は上限なし。transient_local。表示用) |
+| Publisher | `speed_limit_topic` (パラメータ) | `nav2_msgs/SpeedLimit` | ウェイポイントで指定した速度の上限。速度の上限の調停 (`mg_navigation` の `speed_limit_arbiter`) の要求元 `waypoint` へ、変えたときと一定の周期で出す |
 | Publisher | `/diagnostics` | `diagnostic_msgs/DiagnosticArray` | `waypoint_sequencer_node: progress` (`diagnostic_updater`)。走行中に位置が `stall_warn_sec` 進まなければ WARN。集約で `/Robot/Navigation/Sequencer` |
 
 操作は Web UI から行う ([mg_ui](../mg_ui/README.md))。
@@ -75,7 +79,7 @@ GUI の [waypoint-tool](https://github.com/Chu-son/waypoint-tool) でも作れ�
 
 ## ウェイポイントの形式
 
-YAML (v2.0)。各ウェイポイントの位置と、到達時のアクション (`service`、`publish`、`load_map`、`amcl_reset`、`wait`、`wait_trigger`、`set_navigation_mode` の 7 種) を書く。AMCL の入/切などは、`service` で指定する。
+YAML (v2.0)。各ウェイポイントの位置と、到達時のアクション (`service`、`publish`、`load_map`、`amcl_reset`、`wait`、`wait_trigger`、`set_navigation_mode`、`set_speed_limit` の 8 種) を書く。AMCL の入/切などは、`service` で指定する。
 形式と、v1 からの変換は [doc/waypoint_format.md](./doc/waypoint_format.md)。`waypoint_tool/` に、waypoint-tool 用のスキーマとテンプレート (ウェイポイントと `gnss_transform.yaml` の出力) がある。
 
 ## Behavior Tree
@@ -166,6 +170,8 @@ BT の動きは、シナリオテスト (`dynamic_stop_and_resume`、`dynamic_pe
 | `sequencer.run_started` | INFO | 走行の開始 (一時停止からの再開は含まない) |
 | `sequencer.run_finished` | INFO / ERROR | 走行の終了 (`result`: `goal_reached` / `error` / `stopped`) |
 | `sequencer.paused` / `sequencer.resumed` | WARN / INFO | 一時停止と再開 (`requesters`) |
+| `sequencer.navigation_mode_changed` | INFO | `~/set_navigation_mode` で走行モードを変えた (`mode`、`before`、`source`) |
+| `sequencer.speed_limit_changed` | INFO | 速度の上限を変えた (`limit`、`before`、`source`: `action` / `service`) |
 | `sequencer.waypoint_reached` | INFO | ウェイポイントに着いた (`result`: `SUCCEEDED` / `PASSED`) |
 | `sequencer.manual_goal_finished` | INFO | 手動ゴールが終わった (`result`) |
 | `sequencer.trigger_accepted` / `sequencer.trigger_rejected` | INFO | `~/trigger` を受け付けた / 断った (`requester`、`index`、断った理由の `reason`) |

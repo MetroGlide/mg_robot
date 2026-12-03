@@ -162,6 +162,8 @@ stateDiagram-v2
 | Service | `~/reload_waypoints`        | `std_srvs/Trigger`               | IDLE/GOAL_REACHED/ERROR 時のみ有効           |
 | Service | `~/navigate_to_pose`        | `mg_msgs/SendGoal`               | BT を指定してゴールを 1 つ送る手動ゴール。`navigation_mode` は `normal` / `queue_wait` (`set_navigation_mode` と同じ BT と、global_costmap のセンサ障害物層の切り替え) か `default` (BT も層も変えず、Nav2 の既定の BT)。IDLE/GOAL_REACHED/ERROR で pause 中でないときだけ受け付ける。実行中は `~/start` を拒否し、`~/stop` でキャンセルする。層の切り替えに失敗したときはゴールを送らない。ゴールの終了時に層は戻さない (戻すのは `normal` で送るか Nav2 の再起動)。`~/navigation_mode` (シーケンスのモード) は変えない |
 | Service | `~/load_map`                | `mg_msgs/LoadMaps`               | 測位用・計画用の地図を map_server に読み込ませる (空文字の側は変更しない)。状態によらず実行でき、`load_map` アクションと同じ経路 |
+| Service | `~/set_navigation_mode`     | `mg_msgs/SetNavigationMode`      | シーケンスの走行モードを変える (`set_navigation_mode` アクションと同じ BT と global_costmap の層の切り替え)。IDLE/GOAL_REACHED/ERROR/SUSPENDED で、Nav2 のゴールがなく手動ゴールの実行中でないときだけ受け付け、次のゴールから効く。層の切り替えに失敗したらモードは変えない。途中の WP から走り直すときの合わせ込み用 |
+| Service | `~/set_speed_limit`         | `mg_msgs/SetSpeedLimit`          | 速度の上限を変える (`set_speed_limit` アクションと同じ経路)。いつでも受け付け、すぐ効く。負の値などは拒否する |
 | Sub     | `~/set_next_waypoint_index` | `std_msgs/Int16`                 | IDLE/SUSPENDED 時のみ有効                    |
 | Sub     | `~/pause_request`           | `mg_msgs/PauseRequest`           | Named Pause Slot 制御 (複数ノードから送信可) |
 | Pub     | `~/status`                  | `mg_msgs/SequencerStatus`        | パラメータで無効化可                   |
@@ -170,6 +172,8 @@ stateDiagram-v2
 | Pub     | `~/waypoints_markers`       | `visualization_msgs/MarkerArray` | RViz 表示                                    |
 | Pub     | `~/loaded_maps`             | `mg_msgs/LoadedMaps`             | map_server に読み込ませた地図 (読み込みに成功したものだけを記録)。transient_local latched |
 | Pub     | `~/navigation_mode`         | `std_msgs/String`                | 次のゴールで使うモードと BT の JSON (`{"mode": "normal", "behavior_tree": "<ファイル名>"}`)。変化したときだけ。transient_local latched |
+| Pub     | `~/speed_limit`             | `std_msgs/Float64`               | ウェイポイントで指定した速度の上限 [m/s] (0 は上限なし)。変化したときだけ。transient_local latched (表示用) |
+| Pub     | `speed_limit_topic` (パラメータ) | `nav2_msgs/SpeedLimit`      | ウェイポイントで指定した速度の上限。速度の上限の調停 (`mg_navigation` の `speed_limit_arbiter`) の要求元 `waypoint` へ、変えたときと `speed_limit_period_sec` ごとに出す |
 | Pub     | `/diagnostics`              | `diagnostic_msgs/DiagnosticArray` | (`diagnostic_updater`)。`waypoint_sequencer_node: progress`: 走行中でなければ OK (`not navigating`)、走行中に位置が `stall_distance` 以上動かない時間が `stall_warn_sec` 以上なら WARN (`no progress for N s`)。values に `stalled_sec` と `number_of_recoveries` (NavigateToPose のフィードバック) |
 
 ### ノードパラメータ
@@ -189,6 +193,8 @@ stateDiagram-v2
 | `plan_goal_match_tolerance` | double | 経路の終点をゴールのものとみなす距離 [m]（NavFn の `tolerance` 以上にする） |
 | `stall_distance` | double | 詰まりの検知で、進んだとみなす移動距離 [m] |
 | `stall_warn_sec` | double | 位置が進まない時間がこれ以上になったら `/diagnostics` に WARN を出す [s]。`~/activity` の `no_progress` の判定にも使う (判定は 1 つ) |
+| `speed_limit_topic` | string | ウェイポイントの速度の上限の出し先 (速度の上限の調停の要求元 `waypoint` のトピック) |
+| `speed_limit_period_sec` | double | 速度の上限を出し直す周期 [s] (調停が起動し直しても届くように) |
 | `trigger_countdown_ms` | int | `~/trigger` で走行を始めるときのカウントダウン [ms]。ボタンを押した人がロボットから離れる時間 |
 | `trigger_accepts_unstarted_idle` | bool | `~/trigger` を、wait_trigger 待ちでない IDLE (未開始と `~/stop` の後) でも受け付けるか。受け付けると、止めた位置の続きから走る |
 | `publish_activity` | bool | `~/activity` の配信。`false` なら購読もしない |

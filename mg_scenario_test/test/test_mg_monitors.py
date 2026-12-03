@@ -11,6 +11,8 @@ from mg_scenario_test.monitors import (
     LocalizationReadySpec,
     LocalizationStateMonitor,
     LocalizationStateSpec,
+    LocalizationSuspensionMonitor,
+    LocalizationSuspensionSpec,
 )
 from sim_scenario_test.engine.result import ResultStatus
 from sim_scenario_test.geometry import Pose
@@ -148,3 +150,41 @@ def test_localization_outcome_counts_false_hold_and_reports_no_deviation():
         clock["t"] = t
         relaxed._callback(None)
     assert relaxed.result().status == ResultStatus.FAILED
+
+
+def _suspension_status(suspended_by=(), state=0, verify_id=0, verify_result=""):
+    return SimpleNamespace(suspended_by=list(suspended_by), state=state, verify_id=verify_id,
+                           verify_result=verify_result)
+
+
+def _suspension_run(*messages):
+    monitor = LocalizationSuspensionMonitor(MagicMock(), LocalizationSuspensionSpec())
+    for msg in messages:
+        monitor._callback(msg)
+    return monitor.result()
+
+
+def test_localization_suspension_passes_when_the_resume_is_verified():
+    result = _suspension_run(
+        _suspension_status(verify_id=1, verify_result="confirmed"),
+        _suspension_status(["waypoint"], verify_id=1, verify_result="confirmed"),
+        _suspension_status(verify_id=1, verify_result="confirmed"),
+        _suspension_status(verify_id=2, verify_result="relocated"))
+    assert result.status == ResultStatus.PASSED and "relocated" in result.message
+
+
+def test_localization_suspension_fails_without_a_verified_resume():
+    # 止めたまま終わる、やめた後に決着しない、決まらない
+    assert _suspension_run(_suspension_status(["waypoint"])).status == ResultStatus.FAILED
+    assert _suspension_run(_suspension_status(["waypoint"]), _suspension_status()).status == ResultStatus.FAILED
+    assert _suspension_run(
+        _suspension_status(["waypoint"]), _suspension_status(),
+        _suspension_status(verify_id=1, verify_result="undecided")).status == ResultStatus.FAILED
+
+
+def test_localization_suspension_fails_when_not_normal_while_suspended_or_never_suspended():
+    assert _suspension_run(
+        _suspension_status(["waypoint"], state=1), _suspension_status(),
+        _suspension_status(verify_id=1, verify_result="confirmed")).status == ResultStatus.FAILED
+    assert _suspension_run(_suspension_status()).status == ResultStatus.FAILED
+

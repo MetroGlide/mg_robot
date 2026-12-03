@@ -895,6 +895,59 @@ def _names(env):
     return [m.split(" ", 1)[0] for _, m in _events(env)]
 
 
+class TestSetNavigationMode:
+    """手動の走行モードの切り替え (~/set_navigation_mode)。途中から走り直すときの合わせ込みに使う。"""
+
+    def test_changes_the_mode_for_the_next_goal(self, env):
+        env.nav.has_live_goal = False
+        result = env.fsm.set_navigation_mode("keep_moving")
+        assert result.success
+        env.executor.costmap_switcher.set_global_obstacle_layers.assert_called_with(True)
+        env.fsm.load_waypoints(_make_wl([]))
+        env.fsm.start(0)
+        env.fire_countdown()
+        assert env.nav.send_goal.call_args.kwargs["navigation_mode"] == "keep_moving"
+        assert any("evt=sequencer.navigation_mode_changed mode=keep_moving" in m for _, m in _events(env))
+
+    def test_queue_wait_disables_the_global_obstacle_layers(self, env):
+        env.nav.has_live_goal = False
+        assert env.fsm.set_navigation_mode("queue_wait").success
+        env.executor.costmap_switcher.set_global_obstacle_layers.assert_called_with(False)
+
+    def test_unknown_mode_is_rejected(self, env):
+        env.nav.has_live_goal = False
+        assert not env.fsm.set_navigation_mode("default").success
+        env.executor.costmap_switcher.set_global_obstacle_layers.assert_not_called()
+
+    def test_rejected_while_driving(self, env):
+        env.fsm.load_waypoints(_make_wl([]))
+        env.fsm.start(0)
+        env.fire_countdown()
+        env.nav.has_live_goal = True
+        assert not env.fsm.set_navigation_mode("keep_moving").success
+        env.executor.costmap_switcher.set_global_obstacle_layers.assert_not_called()
+
+    def test_accepted_while_suspended_and_used_on_resume(self, env):
+        env.fsm.load_waypoints(_make_wl([]))
+        env.fsm.start(0)
+        env.fire_countdown()
+        env.fsm.pause_request("p1", True)
+        env.nav.has_live_goal = False
+        assert env.fsm.set_navigation_mode("keep_moving").success
+        env.fsm.pause_request("p1", False)
+        assert env.nav.send_goal.call_args.kwargs["navigation_mode"] == "keep_moving"
+
+    def test_layer_switch_failure_keeps_the_mode(self, env):
+        env.nav.has_live_goal = False
+        env.executor.costmap_switcher.set_global_obstacle_layers.return_value = (False, "no service")
+        result = env.fsm.set_navigation_mode("keep_moving")
+        assert not result.success and result.message == "no service"
+        env.fsm.load_waypoints(_make_wl([]))
+        env.fsm.start(0)
+        env.fire_countdown()
+        assert env.nav.send_goal.call_args.kwargs["navigation_mode"] == "normal"
+
+
 class TestEvents:
     def test_full_run_events(self, env):
         env.fsm.load_waypoints(_make_wl([]))

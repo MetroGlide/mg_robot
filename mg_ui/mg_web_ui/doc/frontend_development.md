@@ -25,7 +25,7 @@ frontend/src/
     status/     コンテナの状態・サービス操作のカード
     sections/   複数の操作をまとめた節 (rosbag の再生など)
     scenario/   シナリオテストの部品と、画面の本体 (ScenarioWorkspace)
-    waypoint-actions/  ウェイポイントナビの「Actions」(AMCL・GNSS の入/切、地図の切り替え、任意のサービス・トピック)
+    waypoint-actions/  ウェイポイントナビの「Actions」(走行モードと速度の上限、AMCL・GNSS の入/切、地図の切り替え、任意のサービス・トピック)
     ros-viewer/ three.js による 2D/3D のビューワー (hooks/ と layers/)
     ui/         ボタンなどの汎用の部品
   pages/        ルーティングされるページ (旧 UI のページ)

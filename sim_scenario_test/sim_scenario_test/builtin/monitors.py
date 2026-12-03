@@ -634,11 +634,15 @@ class MaxSpeedSpec:
     # 並進速度の上限 [m/s]
     limit: float
     topic: str = "/odom"
+    # 監視区間: from_goal_started 番目のゴールの開始から、until_goal_reached 番目のゴールの到達まで
+    # (両方省略で全体。区間の速度の上限を確かめるとき)
+    from_goal_started: Optional[int] = None
+    until_goal_reached: Optional[int] = None
 
 
 @register_monitor("max_speed", MaxSpeedSpec)
 class MaxSpeedMonitor(TopicMonitor):
-    """オドメトリの並進速度が limit を超えないことを監視する。"""
+    """オドメトリの並進速度が limit を超えないことを監視する (区間を指定すれば、その区間だけ)。"""
     MSG_TYPE = Odometry
 
     def __init__(self, ctx: "ScenarioContext", spec: MaxSpeedSpec):
@@ -646,7 +650,17 @@ class MaxSpeedMonitor(TopicMonitor):
         self._spec = spec
         self._max = None
 
+    def _in_window(self) -> bool:
+        spec, events = self._spec, self._ctx.events
+        if spec.from_goal_started is not None and events.find(
+                "goal_started", index=spec.from_goal_started) is None:
+            return False
+        return spec.until_goal_reached is None or events.find(
+            "goal_reached", index=spec.until_goal_reached) is None
+
     def _on_msg(self, msg) -> None:
+        if not self._in_window():
+            return
         v = msg.twist.twist.linear
         speed = math.hypot(v.x, v.y)
         self._max = speed if self._max is None else max(self._max, speed)

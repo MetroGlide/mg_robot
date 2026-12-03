@@ -53,6 +53,7 @@ class StatusView:
     verify_id: int = 0
     verify_result: str = ''
     sensor_set: str = ''
+    suspended_by: List[str] = field(default_factory=list)
     profile: str = ''
     last_event: str = ''
     checks: List[CheckView] = field(default_factory=list)
@@ -89,7 +90,7 @@ def status_view(result: StepResult, config: SupervisorConfig, profile: str) -> S
         lethal_depth_m=-1.0 if safety is None else safety.depth_m,
         pose_continuous=result.continuity is not None and result.continuity.continuous,
         profile=profile, last_event=result.last_event, checks=checks, **_conduct_fields(result),
-        **_verify_fields(result), sensor_set=result.sensor_set)
+        **_verify_fields(result), sensor_set=result.sensor_set, suspended_by=list(result.suspended_by))
 
 
 def _verify_fields(result: StepResult) -> dict:
@@ -115,12 +116,13 @@ GATE_STATES = {
     GateState.OPEN: State.NORMAL,
     GateState.CLOSED: State.ISOLATED,
     GateState.CORRECTING: State.RECOVERING,
+    GateState.SUSPENDED: State.NORMAL,
 }
 
 
 def gate_state(step: GateStep) -> State:
     """AMCL 検証ゲートの状態を自己位置監視の状態に写す。確かめる前と開いている間は NORMAL、閉じている間は ISOLATED、止めて戻す間は
-    RECOVERING、閉じたまま決まらず止めている間は DEGRADED。"""
+    RECOVERING、閉じたまま決まらず止めている間は DEGRADED。推定器を外から止めている間は NORMAL (意図した停止なので)。"""
     if step.state == GateState.CLOSED and step.hold:
         return State.DEGRADED
     return GATE_STATES[step.state]
@@ -176,6 +178,8 @@ def localization_health(view: StatusView) -> Tuple[str, str, Dict[str, str]]:
     }
     if view.sensor_set:
         values['sensor_set'] = view.sensor_set
+    if view.suspended_by:
+        values['suspended_by'] = ','.join(view.suspended_by)
     if view.situation:
         values.update({
             'situation': view.situation, 'degree': str(view.degree),

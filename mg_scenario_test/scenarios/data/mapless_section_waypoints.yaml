@@ -1,0 +1,65 @@
+# 事前地図のない区間 (駐車場など) を、AMCL を止めて (amcl_off〜amcl_on) 速度を落として通る waypoint (version 2.0)。
+# warehouse の北側の広間 (y >= 3.0 m) を区間にする (地図は data/mapless_section。地図ありのシナリオでも同じ点を使う)。
+#   index 1: 区間の入口 (地図のある側。止まる): AMCL を切る、速度の上限 0.3 m/s
+#   index 2〜4: 区間の中 (通過点。広間の南寄りを東から西へ)
+#   index 5: 区間の出口 (地図のある側。柱の近くで照合しやすい。止まる): AMCL を入れる、速度の上限を外す
+version: "2.0"
+defaults:
+  reach_tolerance: 0.5
+  through_tolerance: 1.5
+  is_through_point: true
+waypoints:
+  - index: 0
+    pose:
+      position: {x: 4.5, y: -0.5, z: 0.0}
+      orientation: {x: 0.0, y: 0.0, z: 0.0, w: 1.0}
+  - index: 1
+    pose:
+      position: {x: 6.0, y: 1.5, z: 0.0}
+      orientation: {x: 0.0, y: 0.0, z: 0.7071, w: 0.7071}
+    navigation:
+      is_through_point: false
+    on_reached_actions:
+      - type: service
+        service: /amcl_gate_arbiter/waypoint/change_publish_state
+        srv_module: std_srvs.srv
+        srv_class: SetBool
+        request: {data: false}
+      - type: set_speed_limit
+        speed_mps: 0.3
+  - index: 2
+    pose:
+      position: {x: 7.5, y: 5.5, z: 0.0}
+      orientation: {x: 0.0, y: 0.0, z: 1.0, w: 0.0}
+  - index: 3
+    pose:
+      position: {x: 0.0, y: 5.5, z: 0.0}
+      orientation: {x: 0.0, y: 0.0, z: 1.0, w: 0.0}
+  - index: 4
+    pose:
+      position: {x: -6.5, y: 5.5, z: 0.0}
+      orientation: {x: 0.0, y: 0.0, z: -0.7071, w: 0.7071}
+  - index: 5
+    pose:
+      position: {x: -6.5, y: 1.8, z: 0.0}
+      orientation: {x: 0.0, y: 0.0, z: -0.7071, w: 0.7071}
+    navigation:
+      is_through_point: false
+    on_reached_actions:
+      - type: service
+        service: /amcl_gate_arbiter/waypoint/change_publish_state
+        srv_module: std_srvs.srv
+        srv_class: SetBool
+        request: {data: true}
+      - type: set_speed_limit
+        speed_mps: 0.0
+  - index: 6
+    pose:
+      position: {x: -3.85, y: -0.04, z: 0.0}
+      orientation: {x: 0.0, y: 0.0, z: 0.0, w: 1.0}
+  - index: 7
+    pose:
+      position: {x: -0.43, y: -0.41, z: 0.0}
+      orientation: {x: 0.0, y: 0.0, z: 0.0, w: 1.0}
+    navigation:
+      is_through_point: false

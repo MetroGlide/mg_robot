@@ -17,6 +17,9 @@ from mg_waypoint_navigation.waypoint_sequencer.costmap_mode import (
     CostmapModeSwitcher,
 )
 from mg_waypoint_navigation.waypoint_sequencer.map_loader import MapLoader
+from mg_waypoint_navigation.waypoint_sequencer.speed_limit import (
+    SpeedLimitRequester,
+)
 
 
 class ActionExecutor:
@@ -32,6 +35,7 @@ class ActionExecutor:
         self._endpoints = EndpointCache(node)
         self._map_loader = MapLoader(node, self._endpoints)
         self._costmap_switcher = CostmapModeSwitcher(node, self._endpoints)
+        self._speed_limiter = SpeedLimitRequester(node)
         self._thread: threading.Thread | None = None
         self._current_action: str = ""
 
@@ -47,6 +51,10 @@ class ActionExecutor:
     @property
     def costmap_switcher(self) -> CostmapModeSwitcher:
         return self._costmap_switcher
+
+    @property
+    def speed_limiter(self) -> SpeedLimitRequester:
+        return self._speed_limiter
 
     def execute(
         self,
@@ -64,6 +72,7 @@ class ActionExecutor:
                     build_action(
                         config, self._node, self._endpoints,
                         self._map_loader, self._costmap_switcher,
+                        self._speed_limiter,
                     ).execute()
                 except Exception as e:
                     self._events.error(

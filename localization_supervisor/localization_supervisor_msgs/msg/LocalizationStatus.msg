@@ -47,6 +47,10 @@ float32 speed_limit
 # 今のセンサ構成 (空は全部。例: no_lidar)
 string sensor_set
 
+# 推定器を外から止めている要求元 (設定 suspension の要求元のうち、ゲートを閉じているもの。空なら止めていない)。
+# 止めている間は、推定器とスキャンに関わる判定を外し、復旧もしない (状態は異常がなければ NORMAL)
+string[] suspended_by
+
 # 直近に決着した検証要求 (~/request_verify) の番号 (0 はまだない) と結果 (confirmed / relocated / undecided)
 uint32 verify_id
 string verify_result

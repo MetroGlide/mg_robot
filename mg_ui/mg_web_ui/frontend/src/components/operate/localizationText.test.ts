@@ -24,6 +24,7 @@ function status(overrides: Partial<LocalizationStatus>): LocalizationStatus {
     clearance_m: -1,
     speed_limit: 0,
     sensor_set: "",
+    suspended_by: [],
     verify_id: 0,
     verify_result: "",
     profile: "",
@@ -58,5 +59,9 @@ describe("localizationDetail", () => {
     expect(
       localizationDetail(status({ situation: "suspect", speed_limit: 0.4, sensor_set: "no_lidar" })),
     ).toBe("状況: suspect · 上限 0.40 m/s · センサ: no_lidar");
+  });
+
+  it("AMCL を止めている要求元を出す", () => {
+    expect(localizationDetail(status({ suspended_by: ["waypoint"] }))).toBe("AMCL 休止 (waypoint)");
   });
 });

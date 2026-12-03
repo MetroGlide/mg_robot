@@ -8,6 +8,10 @@ MapMatcher.decide で照合して (重いので別のスレッドで)、次の�
 
 自己位置監視の部品として使うときは、自己位置監視が疑った情報源を step の distrust に渡し (GNSS を使う遮断条件と候補を使わない)、
 自己位置監視が推定器の異常を確かめたら force_close で閉じさせる (候補を足せる。決まるまで止めて照合する)。
+
+走行の手順が推定器を意図して止めている間は suspend で止める (照合も補正もせず、推定器を融合に入れない)。
+resume でやめると、閉じたまま照合して決めてから開ける。決着は検証要求と同じく、番号と結果 (last_verify) で出す
+(推定器を戻すときの姿勢の跳びを、走行側が照合の結果として受け取れるように)。
 """
 import enum
 import math
@@ -30,6 +34,8 @@ CONTINUATION = 'continuation'
 MANUAL = 'manual'
 # 走行側からの検証要求の照合
 VERIFY = 'verify'
+# 推定器を止めるのをやめた後の照合
+RESUME = 'resume'
 # 起動の直後と地図の切り替えの後に、GNSS の周りを向きの全周で照合して見つけた姿勢の候補
 INITIAL = 'initial_search'
 # 初期全周探索に使う、1 回分のスキャンの点の数の上限
@@ -41,6 +47,7 @@ class GateState(enum.Enum):
     OPEN = 'open'
     CLOSED = 'closed'             # 照合の決着を待つ
     CORRECTING = 'correcting'     # 大きい補正。止まってから補正する
+    SUSPENDED = 'suspended'       # 推定器を外から止めている。照合も補正もせず、推定器を融合に入れない
 
 
 @dataclass
@@ -291,6 +298,8 @@ class MotionGate:
         self._fallback_done = False
         # スキャンが古い (照合しない) 間か
         self._scan_stale = False
+        # 推定器を止めるのをやめた後の照合で決まるのを待っている検証の番号
+        self._resume_verify: Optional[int] = None
 
     # ------------------------------------------------------------------ 外から
 
@@ -322,6 +331,8 @@ class MotionGate:
         閉じたまま決まらないときの上限を超えたものとして扱い、止めて照合する (止める時間と、解いて走る道のりは同じ上限)。
         確かめる前 (起動の直後など) と、止めてから補正する途中は、そのまま続ける。
         """
+        if self.state == GateState.SUSPENDED:
+            return
         self._extra = dict(extra or {})
         if self.state in (GateState.UNCONFIRMED, GateState.CORRECTING):
             return
@@ -333,6 +344,38 @@ class MotionGate:
             self._pending.append(GateEvent('gate_closed', 'warn', {'reason': reason}))
         self._next_match = min(self._next_match, t)
         self._generation += 1
+
+    def suspend(self, by: str) -> None:
+        """走行の手順が推定器を止めた。照合・補正・停止をやめ、待っている照合と検証要求は「決まらない」で返す。"""
+        if self.state == GateState.SUSPENDED:
+            return
+        self.state = GateState.SUSPENDED
+        self._generation += 1
+        self._correction = None
+        self._manual = None
+        self._extra = {}
+        self._escalated = False
+        self._undecided_hold_since = None
+        for number in (self._verify_pending, self._resume_verify):
+            if number is not None:
+                self._verify_undecided = number
+        self._verify_pending = None
+        self._resume_verify = None
+        self._pending.append(GateEvent('gate_suspended', 'info', {'by': by}))
+
+    def resume(self, t: float) -> None:
+        """推定器を止めるのをやめた。閉じたまま照合して決めてから開ける (検証要求の番号を振って、決着を出す)。"""
+        if self.state != GateState.SUSPENDED:
+            return
+        self.state = GateState.CLOSED
+        self._closed_since = (t, self._odometer)
+        self._next_match = t
+        self._next_undecided_hold = -math.inf
+        self._undecided_holds = 0
+        self._generation += 1
+        self._verify_seq += 1
+        self._resume_verify = self._verify_seq
+        self._pending.append(GateEvent('gate_resumed', 'info', {'verify_id': self._verify_seq}))
 
     # ------------------------------------------------------------------ 周期
 
@@ -383,6 +426,12 @@ class MotionGate:
         self._watch_map(snapshot, out)
         self._buffer_scan(snapshot)
         stale = self._watch_scan_age(snapshot, out)
+        if self.state == GateState.SUSPENDED:
+            # スキャンは溜め続ける (やめた直後に照合できるように)。手動の初期姿勢は照合できないので捨てる
+            if self._manual is not None:
+                self._manual = None
+                out.events.append(GateEvent('manual_pose_ignored', 'warn', {'reason': 'suspended'}))
+            return self._finish(out)
         self._count_initial_gnss(t, snapshot)
         out.evidences = {c.name: c.detector.evaluate(snapshot) for c in self.config.closers}
         closing = self._closing(t, out.evidences)
@@ -444,7 +493,8 @@ class MotionGate:
     def _watch_map(self, snapshot: Snapshot, out: GateStep) -> None:
         version = snapshot.reference(self.settings.reference).map_version
         if self._map_version is not None and version != self._map_version:
-            self.state = GateState.UNCONFIRMED
+            if self.state != GateState.SUSPENDED:
+                self.state = GateState.UNCONFIRMED
             self._anchor = None
             self._correction = None
             self._undecided_hold_since = None
@@ -681,7 +731,10 @@ class MotionGate:
         elif self.state in (GateState.UNCONFIRMED, GateState.CLOSED):
             if t < self._next_match:
                 return None
-            reason = 'startup' if self.state == GateState.UNCONFIRMED else 'closed'
+            if self.state == GateState.UNCONFIRMED:
+                reason = 'startup'
+            else:
+                reason = RESUME if self._resume_verify is not None else 'closed'
         elif self._verify_pending is not None:
             reason = VERIFY
         elif self._odometer - self._last_confirm_odometer >= s.confirm_distance_m:
@@ -694,7 +747,7 @@ class MotionGate:
         initial = None
         if ready and reason == 'startup':
             initial = self._initial_search(snapshot)
-        elif ready and reason == 'closed' and self._wide_search_due():
+        elif ready and reason in ('closed', RESUME) and self._wide_search_due():
             initial = self._wide_search(snapshot, motion)
         if not candidates and initial is None:
             if reason == VERIFY:
@@ -821,6 +874,9 @@ class MotionGate:
             self._open(t, 'startup', out, target, motion)
             return
         self._correct(t, target, 'none' if adopted else 'all', out, motion, fused)
+        if request.reason == RESUME and self._resume_verify is not None:
+            number, self._resume_verify = self._resume_verify, None
+            self._finish_verify(number, VERIFY_CONFIRMED if adopted else VERIFY_RELOCATED, out)
 
     def _apply_verify(self, request: MatchRequest, decision: MatchDecision, t: float, motion: Pose2,
                       fused: Optional[Pose2], out: GateStep) -> None:

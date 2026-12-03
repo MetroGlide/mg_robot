@@ -32,6 +32,7 @@ from ..core.geometry import wrap_angle
 from ..core.interfaces import SourceKind
 from ..core.snapshot import Snapshot
 from ..core.supervisor import StepResult, Supervisor
+from ..core.suspension import suspended_by
 from .adapters import AdapterContext, build_adapters
 from .map_io import load_map_yaml
 from .tf_context import TfBufferContext
@@ -159,6 +160,13 @@ class OfflineSession:
                 if name in options.maps and sub.qos == 'latched':
                     continue
                 self.routes.setdefault(sub.topic, []).append(sub.handler)
+        # 推定器を外から止めている要求元 (記録のゲートの調停ノードの状態から。周期ごとに中核へ渡す)
+        self.suspended_by: List[str] = []
+        if config.suspension is not None:
+            self.routes.setdefault(config.suspension.topic, []).append(self._on_gate_state)
+
+    def _on_gate_state(self, msg: Any) -> None:
+        self.suspended_by = suspended_by(msg.holders, self.config.suspension)
 
     def run(
         self, messages: Iterable[Tuple[int, str, Any]],
@@ -178,6 +186,7 @@ class OfflineSession:
         next_tick = start
 
         def tick(stamp: float) -> None:
+            supervisor.set_suspension(stamp, self.suspended_by)
             snapshot = store.snapshot(stamp)
             result = supervisor.step(snapshot)
             t_rel = stamp - t0

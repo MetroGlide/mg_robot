@@ -3,12 +3,13 @@ name: waypoint_all_actions
 description: >
   waypoint の到達時アクション (on_reached_actions) を全種類含む waypoint シーケンスを走行し、
   各アクションが実行され、その後の走行が破綻しないことを確認する。
-    WP0: publish, service, wait
+    WP0: publish, service, wait, set_speed_limit (0.3)
     WP1: load_map, wait_trigger (外部の ~/start を待つ。auto_start が再開する)
-    WP2: set_navigation_mode (queue_wait), wait
+    WP2: set_navigation_mode (queue_wait), wait, set_speed_limit (0: 上限なし)
     WP3: set_navigation_mode (normal), amcl_reset
   効果の確認: publish はマーカートピックの受信、load_map は地図の再配信 (/map, /planning_map) で確認する。
   service / wait / wait_trigger / set_navigation_mode は、シーケンスが最後まで進むこと自体で確認する。
+  set_speed_limit は、WP1・WP2 へ向かう区間の速度が上限 (と余裕) を超えないことで確認する。
   amcl_reset は最後の WP に置き、実行成功までを確認する (実行後の走行は行わない)。
 profile: mg01
 world: warehouse
@@ -40,6 +41,8 @@ monitors:
   # 到着後のアクションの実行中と、wait_trigger での待ちが、「いまの活動」に出ること
   - navigation_activity: { code: action }
   - navigation_activity: { code: trigger_wait }
+  # WP0 の set_speed_limit (0.3 m/s) が、WP1・WP2 へ向かう区間に効くこと (速度の平滑化の行き過ぎの余裕を足す)
+  - max_speed: { limit: 0.35, from_goal_started: 1, until_goal_reached: 2 }
 
 expect:
   - reached_all

@@ -12,6 +12,11 @@
 
 外からの再初期化 (人による上書き) は external_reinit で知らせる。プロファイルは、走行中に set_profile で変えられる。
 
+推定器を外から止めている間 (設定の suspension。走行の手順がゲートを意図して閉じている間) は、set_suspension で知らせる。
+その間は、suspension.disabled_detectors の判定を外し、総合を進めず (状態は NORMAL のまま。復旧しない)、信頼できる周期と
+しない (アンカーと残差の標本を残さない。残差の倍率は止める前の値を保つ)。AMCL 検証ゲートは照合も補正もしない。やめたら、
+AMCL 検証ゲートが照合で決めてから推定器を戻し、自己位置監視は外した判定の内部状態と累積を捨てて猶予を置く。
+
 AMCL 検証ゲート (設定の gate、core/motion_gate.py) があるときは、step を AMCL 検証ゲートの周期で呼ぶ。判定・総合・状態遷移 (上の 1〜7) は
 period_sec ごとに回し、AMCL 検証ゲートは毎回回す。AMCL 検証ゲートとの分担:
   - 姿勢補正と、推定器を融合に入れるかの AMCL 検証ゲート、一時停止は、AMCL 検証ゲートが決める。自己位置監視の復旧は、再初期化の指示で AMCL 検証ゲートを閉じさせ
@@ -105,6 +110,8 @@ class StepResult:
     conduct: Optional[Conduct] = None
     # 今のセンサ構成 (空は全部。設定の sensor_sets がなければ空)
     sensor_set: str = ''
+    # 推定器を外から止めている要求元 (空なら止めていない)
+    suspended_by: List[str] = field(default_factory=list)
 
 
 def make_store(config: SupervisorConfig, track_scales: bool = True) -> SampleStore:
@@ -161,6 +168,8 @@ class Supervisor:
         # 自己位置監視の復旧を AMCL 検証ゲートに任せて、AMCL 検証ゲートが決めるのを待っている。除外の間 (再初期化を求める前) に AMCL 検証ゲートが決めた
         self._awaiting_gate = False
         self._gate_decided = False
+        # 推定器を外から止めている要求元 (設定の suspension。プロファイルで変えない)
+        self._suspended_by: List[str] = []
         self._build(config)
 
     def _build(self, config: SupervisorConfig) -> None:
@@ -266,6 +275,48 @@ class Supervisor:
         self.start_grace(now, self.config.grace_after_reset_sec)
         self._emit('external_reinit', 'warn', {'topic': topic, 'state': before.name})
 
+    @property
+    def suspended_by(self) -> List[str]:
+        return list(self._suspended_by)
+
+    def set_suspension(self, now: float, by: List[str]) -> None:
+        """推定器を外から止めている要求元を受ける (空ならやめた。設定の suspension がなければ何もしない)。
+
+        止めたら、状態を NORMAL に戻して復旧をやめ、AMCL 検証ゲートを止める。やめたら、AMCL 検証ゲートに照合で決めさせ、
+        外していた判定の内部状態と累積を捨てて猶予を置く。
+        """
+        cfg = self._base.suspension
+        if cfg is None:
+            return
+        before, self._suspended_by = bool(self._suspended_by), list(by)
+        if before == bool(by):
+            return
+        if by:
+            state = self.machine.state
+            self.machine = StateMachine(self.config.machine)
+            self._suspect_since = None
+            self._awaiting_gate = False
+            self._gate_decided = False
+            self._reinit_pending = False
+            self._since_reinit = None
+            self.fusion.reset()
+            if self.gate is not None:
+                self.gate.suspend(','.join(by))
+            if state != State.NORMAL:
+                self._pending.append(Event(f'{self.config.event_prefix}.state_changed', 'info', {
+                    'from': state.name, 'to': State.NORMAL.name, 'reason': 'suspended', 'blame': '',
+                    'fusion_level': 0.0}))
+            self._emit('estimator_suspended', 'info', {'by': ','.join(by), 'state': state.name})
+            return
+        if self.gate is not None:
+            self.gate.resume(now)
+        for name in cfg.disabled_detectors:
+            if name in self.detectors:
+                self.detectors[name].reset()
+        self.fusion.reset()
+        self.start_grace(now, self.config.grace_after_reset_sec)
+        self._emit('estimator_resumed', 'info', {})
+
     def request_verify(self, now: float) -> Optional[int]:
         """走行側からの検証要求 (AMCL 検証ゲートがあるときだけ)。受け付ければ番号を返す。"""
         return None if self.gate is None else self.gate.request_verify(now)
@@ -287,7 +338,8 @@ class Supervisor:
             self._next_supervise = now + self.config.period_sec - 0.5 * self.config.gate_period_sec
             self._last = result
         else:
-            result = dataclasses.replace(self._last, stamp=now, events=[], directives=[], plan=None)
+            result = dataclasses.replace(self._last, stamp=now, events=[], directives=[], plan=None,
+                                         suspended_by=list(self._suspended_by))
         gate_step = self.gate.step(snapshot, match, self._gate_distrust())
         self._apply_gate(now, result, gate_step)
         self._release_held_gnss(snapshot, gate_step, result)
@@ -316,7 +368,10 @@ class Supervisor:
         cfg = self.conduct.config
         state = self.machine.state
         since = self.gate.since_confirmed_m()
-        if gate_step.state == GateState.UNCONFIRMED:
+        if self._suspended_by:
+            # 推定器を意図して止めている間は、照合で確かめないことも、閉じていることも異常ではない
+            situation = Situation.NORMAL
+        elif gate_step.state == GateState.UNCONFIRMED:
             situation = Situation.UNINITIALIZED
         elif state in (State.ISOLATED, State.RECOVERING) and self.machine.hold_requested:
             situation = Situation.RECOVERING
@@ -414,9 +469,12 @@ class Supervisor:
 
         self._track_motion(snapshot)
 
-        evidences = {name: detector.evaluate(snapshot) for name, detector in self.detectors.items()}
+        suspended = bool(self._suspended_by)
+        disabled = set(self.config.suspension.disabled_detectors) if suspended and self.config.suspension else set()
+        evidences = {name: Evidence.unknown() if name in disabled else detector.evaluate(snapshot)
+                     for name, detector in self.detectors.items()}
         self._check_events(evidences)
-        fusion = self.fusion.update(evidences, active=not in_grace)
+        fusion = self.fusion.update(evidences, active=not in_grace and not suspended)
         state_before = self.machine.state
         converged = self._converged(evidences)
         decision = self.machine.step(now, fusion, converged)
@@ -449,10 +507,11 @@ class Supervisor:
 
         normal = state == State.NORMAL
         for name, detector in self.detectors.items():
-            detector.after_step(evidences[name], normal)
+            if name not in disabled:
+                detector.after_step(evidences[name], normal)
 
         gate_open = self.gate is None or self.gate.state == GateState.OPEN
-        trusted = normal and not in_grace and gate_open and self._trusted(evidences, fusion)
+        trusted = normal and not in_grace and not suspended and gate_open and self._trusted(evidences, fusion)
         self._update_anchors(snapshot, trusted)
         safety = self._check_safety(snapshot)
         continuity = self.continuity.check(snapshot) if self.continuity is not None else None
@@ -467,7 +526,7 @@ class Supervisor:
             continuity=continuity,
             isolated_sources=self._isolated(), last_event=self._last_event, events=events,
             directives=directives, plan=plan, blame=self.machine.blame, residuals=residuals,
-            applied_scales=self._applied_scales(residuals))
+            applied_scales=self._applied_scales(residuals), suspended_by=list(self._suspended_by))
 
     def _applied_scales(self, residuals: Dict[str, ResidualStats]) -> Dict[str, float]:
         """残差ごとに、残差の a の分散にかける倍率。a の情報源を除外しているあいだは、上限にして、ほぼ使わないようにする。"""

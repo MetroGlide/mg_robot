@@ -6,10 +6,13 @@ import {
   describeServiceResponse,
   describeVerifyResponse,
   GOAL_BT_OPTIONS,
+  formatSpeedLimit,
   isGoalBtMode,
+  isSequenceMode,
   mapDisplayName,
   parseJsonObject,
   parseNavigationMode,
+  parseSpeedLimit,
   relocalizeService,
 } from "./waypointActions";
 import { SERVICES } from "../ros/services";
@@ -240,5 +243,33 @@ describe("describeVerifyResponse", () => {
       ok: true,
       text: "verify requested (id 7)",
     });
+  });
+});
+
+describe("isSequenceMode", () => {
+  it("accepts only the sequence modes (not the Nav2 default)", () => {
+    expect(isSequenceMode("keep_moving")).toBe(true);
+    expect(isSequenceMode("default")).toBe(false);
+  });
+});
+
+describe("parseSpeedLimit", () => {
+  it("accepts zero and positive numbers", () => {
+    expect(parseSpeedLimit(" 0.3 ")).toEqual({ ok: true, value: 0.3 });
+    expect(parseSpeedLimit("0")).toEqual({ ok: true, value: 0 });
+  });
+
+  it("rejects empty, negative and non-numbers", () => {
+    for (const text of ["", "-0.1", "slow", "Infinity"]) {
+      expect(parseSpeedLimit(text).ok).toBe(false);
+    }
+  });
+});
+
+describe("formatSpeedLimit", () => {
+  it("shows no limit for zero and unknown before the first message", () => {
+    expect(formatSpeedLimit(0)).toBe("上限なし");
+    expect(formatSpeedLimit(0.3)).toBe("0.30 m/s");
+    expect(formatSpeedLimit(null)).toBe("不明");
   });
 });

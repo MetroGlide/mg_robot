@@ -239,6 +239,23 @@ def test_max_speed_monitor():
     assert monitor.result().status == ResultStatus.FAILED
 
 
+def test_max_speed_monitor_only_counts_inside_window():
+    from sim_scenario_test.builtin.monitors import MaxSpeedMonitor, MaxSpeedSpec
+    ctx = _scenario_ctx()
+    monitor = MaxSpeedMonitor(ctx, MaxSpeedSpec(limit=0.3, from_goal_started=1, until_goal_reached=2))
+    monitor._callback(_odom(0.6))                    # 区間の前: 数えない
+    assert monitor.result().status == ResultStatus.ERROR
+    ctx.events.emit("goal_started", index=1)
+    monitor._callback(_odom(0.25))
+    assert monitor.result().status == ResultStatus.PASSED
+    ctx.events.emit("goal_reached", index=2)         # 区間の後: 数えない
+    monitor._callback(_odom(0.6))
+    assert monitor.result().status == ResultStatus.PASSED
+    ctx.events.emit("goal_started", index=3)
+    monitor._callback(_odom(0.6))
+    assert monitor.result().status == ResultStatus.PASSED
+
+
 def test_max_stop_duration_only_counts_inside_window():
     from sim_scenario_test.builtin.monitors import MaxStopDurationMonitor, MaxStopDurationSpec
     ctx = _scenario_ctx()

@@ -1,0 +1,11 @@
+# 速度の上限の調停 (speed_limit_arbiter_node)。要求元ごとのトピック <input_prefix>/<要求元> の上限のうち、
+# 最も小さい値を controller_server の速度の上限 (nav2_params.yaml の speed_limit_topic) に出す。
+#   localization: 自己位置監視の走行制約とセンサ構成の上限 (mg_localization_supervisor の supervision.yaml の出力部 speed_limit)
+#   waypoint:     ウェイポイントの set_speed_limit (シーケンサの speed_limit_topic)
+speed_limit_arbiter:
+  ros__parameters:
+    sources: [localization, waypoint]
+    input_prefix: /speed_limit
+    output_topic: /speed_limit
+    # 出し直す周期 [s]。controller_server が後から起動しても届くように
+    period_sec: 1.0

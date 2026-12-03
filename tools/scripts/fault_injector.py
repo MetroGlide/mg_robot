@@ -16,6 +16,8 @@ kidnap は、その時刻の推定姿勢 (EKF) をずらした姿勢を /initial
 manual_pose は、同じようにずらした姿勢を手動の初期姿勢の専用トピック (--manual-pose-topic) に送る。
 amcl_drift は、区間の中で interval 秒ごとに、AMCL の推定 (/amcl_pose_origin) を rate * interval だけずらした
 姿勢を /initialpose に送り、AMCL を少しずつずらす (送るたびに粒子は送った姿勢の周りに撒き直される)。
+amcl_off は、区間の間、AMCL のゲートの調停のウェイポイントの窓口 (--amcl-gate-service) で AMCL を切り、終われば入れる
+(ウェイポイントの amcl_off〜amcl_on と同じ)。
 --allow-triggers のとき、trigger: <名前> の故障は、サービス /fault_injector/trigger/<名前> (std_srvs/SetBool)
 で入れ切りする (Gazebo のシナリオの call_set_bool から呼ぶ)。
 """
@@ -87,6 +89,10 @@ class FaultInjector(Node):
         self.create_subscription(LaserScan, "/fault/scan_top_lidar", self._on_scan, qos_profile_sensor_data)
         self.create_subscription(PoseWithCovarianceStamped, "/amcl_pose_origin", self._on_amcl, 10)
         self.create_timer(0.1, self._on_timer)
+        # amcl_off: ゲートの調停の窓口と、送った値 (未送信は None)
+        self._amcl_gate = self.create_client(SetBool, args.amcl_gate_service)
+        self._amcl_gate_sent: Optional[bool] = None
+        self._amcl_gate_pending = False
         # 外からの指示で入れ切りする故障の、いまの入/切
         self._triggers: Dict[str, bool] = {}
         for name in sorted({f.trigger for f in faults if f.trigger is not None}):
@@ -271,11 +277,31 @@ class FaultInjector(Node):
                 pose.position.y + float(rate.get("y", 0.0)) * interval,
                 yaw + float(rate.get("yaw", 0.0)) * interval)
 
+    def _apply_amcl_off(self, t: float) -> None:
+        """amcl_off の区間なら AMCL のゲートを閉じ、区間の外なら開ける (変わったときだけ呼ぶ)。"""
+        if not any(f.type == "amcl_off" for f in self._faults):
+            return
+        attach = self._active("amcl_off") is None
+        if attach == self._amcl_gate_sent or self._amcl_gate_pending or not self._amcl_gate.service_is_ready():
+            return
+        request = SetBool.Request()
+        request.data = attach
+        self._amcl_gate_pending = True
+        future = self._amcl_gate.call_async(request)
+
+        def done(f, want=attach):
+            self._amcl_gate_pending = False
+            if f.result() is not None and f.result().success:
+                self._amcl_gate_sent = want
+                self.get_logger().info(f"amcl gate -> {'on' if want else 'off'} at t={t:.1f}s")
+        future.add_done_callback(done)
+
     def _on_timer(self) -> None:
         t = self._t_rel()
         if t is None:
             return
         self._drift(t)
+        self._apply_amcl_off(t)
         for index, fault in enumerate(self._faults):
             if fault.type not in ("kidnap", "manual_pose") or index in self._kidnap_done or t < fault.start:
                 continue
@@ -301,6 +327,8 @@ def main() -> None:
     parser.add_argument("--base-frame", default="base_footprint")
     parser.add_argument("--manual-pose-topic", default="/localization/manual_initial_pose",
                         help="manual_pose を送る、手動の初期姿勢の専用トピック")
+    parser.add_argument("--amcl-gate-service", default="/amcl_gate_arbiter/waypoint/change_publish_state",
+                        help="amcl_off で AMCL を切り入れする、ゲートの調停のウェイポイントの窓口")
     parser.add_argument("--allow-triggers", action="store_true",
                         help="trigger の故障を許す (Gazebo のシナリオ。再生評価では時刻でしか入れられない)")
     args = parser.parse_args()

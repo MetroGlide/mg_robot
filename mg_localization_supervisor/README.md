@@ -40,6 +40,7 @@ GNSS による初期化と自己位置監視ノードは、他のノードが立
 
 - ウェイポイントが切った区間では、自己位置監視が復旧しても AMCL は戻らない。自己位置監視が切っている間は、`amcl_on` でも戻らない。
 - `amcl_off` の後に `amcl_on` を送るのは、ウェイポイントの作り手の責任 (送り忘れると AMCL は戻らない)。
+- 要求元 `waypoint` が閉じている間は、自己位置監視が AMCL の休止として扱う (`config/supervision.yaml` の `suspension`)。AMCL とスキャンの判定を外し、AMCL 検証ゲートは照合も補正もせず、復旧もしない。区間の中はホイールオドメトリと GNSS で走る。`amcl_on` で、照合で確かめてから AMCL を戻す (決着は検証要求の結果として状態に出す)。この間、自己位置監視の窓口も閉じるので、`gate.changed` は WARN になる。詳細は [supervisor_node.md](../localization_supervisor/doc/supervisor_node.md#推定器を外から止めている間)。`suspension` の節を消すと、休止として扱わない (以前の動き)。
 - 監視ノードの種類 (`none` / `watchdog` / `supervisor`) によらず、常に起動する。負荷はごく小さい。
 - 状態 `/amcl_gate_arbiter/state` は、Web UI の「Actions」が表示に使う。Web UI の「Actions」の AMCL の入/切は、`waypoint` の要求元として呼ぶ。次のウェイポイントのアクションで上書きされる。
 - 診断 `amcl_gate_arbiter: gate` は、集約で `/Robot/Localization/Gate`。自己位置監視ノードが止めているときのイベント `gate.changed` は WARN ([doc/monitoring.md](../doc/monitoring.md))。
@@ -153,7 +154,7 @@ GNSS が悪いと分かったとき (`state_machine.isolate_only`) は、止め�
 - 出力部は起動時にすべて作り、プロファイルでは変えられない。`gnss_fallback` は、`request_hold` を偽、倍率の上限を 1 にして、停止要求も倍率も出さない。以前の初期化ノードと違うのは、初期化し直した後にグローバルコストマップを消すところ。
 - 戻し方: プロファイル `notify_only`(通知だけ)、`state_machine.request_hold: false`(止めない)、`state_machine.isolate_only: []`(GNSS のずれでも、通常の対処をする)、`gnss_fallback`(以前の GNSS で引き戻すだけの動作)、`localization_monitor:=watchdog`(従来の監視)。
 - 部品は `mg_localization_supervisor/actuators/` (`pause_request.py`、`spin_observe.py`、`clear_costmap.py`)。
-- 将来の拡張 (構想): [GNSS の場所ごとのずれを信頼度に反映する](../doc/ideas/gnss_map_distortion.md)、[AMCL を止めている区間を自己位置監視が知る](../doc/ideas/localization_gate_awareness.md)。
+- 将来の拡張 (構想): [GNSS の場所ごとのずれを信頼度に反映する](../doc/ideas/gnss_map_distortion.md)。
 
 ### オフライン評価
 

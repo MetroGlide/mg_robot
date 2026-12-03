@@ -177,6 +177,75 @@ class LocalizationHoldMonitor(TopicMonitor):
 
 
 @dataclass
+class LocalizationSuspensionSpec:
+    # 推定器を外から止めた (状態の suspended_by が空でない) 配信があること
+    require_suspended: bool = True
+    # 止めている間の状態が NORMAL のままであること (推定器を意図して止めた区間で、異常として扱わない)
+    require_normal_while_suspended: bool = True
+    # 止めるのをやめた後の照合が、確かめた (confirmed) か補正した (relocated) で決着すること
+    require_resume_verified: bool = True
+    topic: str = "/localization/status"
+
+
+@register_monitor("localization_suspension", LocalizationSuspensionSpec)
+class LocalizationSuspensionMonitor(TopicMonitor):
+    """推定器を外から止めた区間 (ウェイポイントの amcl_off〜amcl_on) の、自己位置監視の扱いを判定する。
+
+    止めている間の状態と、やめた後の照合の決着 (状態の verify_id・verify_result) を見る。やめた時点の
+    verify_id より新しい決着を、やめた後の照合の結果とする。"""
+    MSG_TYPE = LocalizationStatus
+
+    def __init__(self, ctx: "ScenarioContext", spec: LocalizationSuspensionSpec):
+        super().__init__(ctx, spec.topic)
+        self._spec = spec
+        self._received = 0
+        self._suspended = False
+        self._suspensions = 0
+        self._abnormal = 0
+        # やめた時点の verify_id (決着を待っている間) と、決着の結果
+        self._waiting_from: Optional[int] = None
+        self._results: List[str] = []
+
+    def _on_msg(self, msg) -> None:
+        self._received += 1
+        suspended = len(msg.suspended_by) > 0
+        if suspended and not self._suspended:
+            self._suspensions += 1
+            if self._waiting_from is not None:
+                self._results.append("suspended_again")
+                self._waiting_from = None
+        elif not suspended and self._suspended:
+            self._waiting_from = msg.verify_id
+        self._suspended = suspended
+        if suspended and msg.state != _LOCALIZATION_STATES["NORMAL"]:
+            self._abnormal += 1
+        if self._waiting_from is not None and msg.verify_id != self._waiting_from:
+            self._results.append(msg.verify_result)
+            self._waiting_from = None
+
+    def _evaluate(self) -> CheckResult:
+        spec = self._spec
+        if self._received == 0:
+            return CheckResult("", ResultStatus.ERROR, f"no message on {spec.topic}")
+        problems = []
+        if spec.require_suspended and self._suspensions == 0:
+            problems.append("never suspended")
+        if spec.require_normal_while_suspended and self._abnormal > 0:
+            problems.append(f"{self._abnormal} message(s) not NORMAL while suspended")
+        verified = [r for r in self._results if r in ("confirmed", "relocated")]
+        if spec.require_resume_verified and (
+                self._suspensions == 0 or len(verified) < len(self._results) or self._waiting_from is not None
+                or not self._results):
+            problems.append("resume not verified")
+        message = (f"suspended {self._suspensions} time(s), resume results: "
+                   f"{','.join(self._results) or '(none)'}"
+                   + (", still waiting for the resume match" if self._waiting_from is not None else ""))
+        if problems:
+            return CheckResult("", ResultStatus.FAILED, f"{message} ({'; '.join(problems)})")
+        return CheckResult("", ResultStatus.PASSED, message)
+
+
+@dataclass
 class LocalizationOutcomeSpec:
     # 推定と真の姿勢の差が、位置でこれ [m] か、向きでこれ [rad] を超えている間を「ずれている」とみなす
     deviation_m: float = 1.0

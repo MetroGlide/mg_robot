@@ -18,6 +18,7 @@ import GateRow from "./GateRow";
 import GenericServiceCaller from "./GenericServiceCaller";
 import GenericTopicPublisher from "./GenericTopicPublisher";
 import MapSwitchPanel from "./MapSwitchPanel";
+import SequenceSettingsActions from "./SequenceSettingsActions";
 
 interface ActionsProps {
   client: FoxgloveClientHandle;
@@ -126,6 +127,9 @@ export default function WaypointActionsSection({ client }: ActionsProps) {
     <div className="space-y-2">
       <Section title="Localization">
         <LocalizationActions client={client} />
+      </Section>
+      <Section title="Sequence">
+        <SequenceSettingsActions client={client} />
       </Section>
       <Section title="Map">
         <MapActions client={client} />

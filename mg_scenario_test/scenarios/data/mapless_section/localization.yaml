@@ -1,0 +1,9 @@
+# warehouse の地図 (mg_simulation/maps/warehouse/map.pgm) から、北側の広間 (y >= 3.0 m。壁と棚を含む) を空きで
+# 塗りつぶした地図。事前地図のない区間 (駐車場など) を、測位用・計画用の両方で再現する (計画用も同じ画像)。
+image: map.pgm
+mode: trinary
+resolution: 0.05
+origin: [-15.1, -25.1, 0]
+negate: 0
+occupied_thresh: 0.65
+free_thresh: 0.25

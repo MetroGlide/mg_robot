@@ -1,4 +1,4 @@
-"""組み込みアクション: load_map, amcl_reset, wait, wait_trigger, set_navigation_mode"""
+"""組み込みアクション: load_map, amcl_reset, wait, wait_trigger, set_navigation_mode, set_speed_limit"""
 from __future__ import annotations
 
 import time
@@ -65,3 +65,13 @@ class SetNavigationModeAction(BaseAction):
                 f"(global obstacles enabled: {enabled})")
         else:
             raise ActionFailed(f"failed to set navigation mode to '{mode}'")
+
+
+class SetSpeedLimitAction(BaseAction):
+    """速度の上限 (speed_mps。0 は上限なし) を変える。次に変えるまで保つ。"""
+
+    def execute(self) -> None:
+        try:
+            self._speed_limiter.set(self._config.speed_mps, "action")
+        except ValueError as e:
+            raise ActionFailed(f"set_speed_limit: {e}") from e
