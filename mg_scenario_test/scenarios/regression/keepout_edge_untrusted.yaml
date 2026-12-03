@@ -1,0 +1,37 @@
+version: "2.0"
+name: keepout_edge_untrusted
+description: >
+  計画用地図の障害物の縁 (浅いところ) に、自己位置が跳んで入ったときは、global_costmap の keepout_escape_layer が
+  縁を下げず、リカバリーの EscapeKeepout (照合してから脱出) に任せることを確かめる。
+  計画用地図 data/keepout_edge の縁の中へ respawn する。respawn の /initialpose は自己位置の跳びなので、
+  縁に入った後の自己位置監視の状態の pose_continuous は偽になり、レイヤーは信じない
+  (起動直後で窓が埋まっていないときも偽)。計画が「始点が通れない」で失敗し、FindFreeStart が働いて縁から出る。
+profile: mg01
+world: warehouse
+tags: [localization, keepout, nav2_goals]
+timeout: 240
+
+stack_args:
+  planning_map_path: "pkg://mg_scenario_test/scenarios/data/keepout_edge/planning.yaml"
+  localization_monitor: supervisor
+  localization_gate: "false"
+  localization_profile: none
+
+setup:
+  # 進入禁止 (y -0.6 m 以下) の縁から 0.1 m 中。通れるセルまでの深さは、下げてよい深さの上限より浅い
+  - respawn: { pose: { x: 4.4, y: -0.7, yaw: 0.0 }, settle_sec: 3.0 }
+
+monitors:
+  - bt_node: { node: FindFreeStart, status: SUCCESS, expect: occurs }
+
+run:
+  nav2_goals:
+    behavior_tree: "pkg://mg_waypoint_navigation/behavior_trees/mg_navigate_to_pose.xml"
+    goal_timeout_sec: 200.0
+    goals:
+      - pose: { x: 9.977, y: 1.7435, yaw: 0.0 }
+
+expect:
+  - reached_all
+  - time_limit: { sec: 240 }
+  - final_pose_error: { x: 9.977, y: 1.7435, tolerance: 0.5, frame: world }
