@@ -21,6 +21,7 @@ tools/
 │   ├── scan_map.py        # スキャンと占有格子の地図の突き合わせ・光線追跡 ※numpy と scipy のみ
 │   ├── map_align.py       # 点群の地図への照合、waypoint-tool のグループの読込・移動、剛体のずれの当てはめ ※numpy と scipy のみ
 │   ├── waypoint_clearance.py # ウェイポイントと計画用地図の占有の距離 (地図の切り替えを追う) ※numpy と scipy のみ
+│   ├── pose_continuity.py # map->odom の窓の中の変化 (自己位置監視の continuity と同じ量) ※numpy のみ
 │   ├── odom_calib.py      # ホイールオドメトリ校正の計算 (窓ごとの相対移動の当てはめ) ※numpy のみ
 │   ├── status_timeline.py # 診断のレベルの遷移とイベントの集計・整形 ※ROS 不要 (rosbag_summary.py が使う)
 │   ├── event_timeline.py  # イベントログ (evt=...) の解析・結合・絞り込み・整形 ※ROS 不要。書式の読み取りは mg_utils.event_log
@@ -62,6 +63,7 @@ tools/
     ├── loc_recorder.py              # 再生評価の出力をシミュレーション時刻で rosbag2 に記録する
     ├── fault_injector.py            # 再生評価で、センサ入力に故障を注入する (--faults。[doc](./doc/localization_evaluation.md#センサ故障の注入))
     ├── eval_localization_offline.py # 自己位置監視を、再生評価の記録でオフライン評価する ([doc](./doc/localization_evaluation.md#自己位置監視のオフライン評価))
+    ├── eval_pose_continuity.py      # 走行の記録の map->odom の窓の中の変化の分布 (自己位置監視の continuity のしきい値を決める。使い方はスクリプトの冒頭)
     ├── eval_window_estimator.py     # 窓つきの推定器 (因子グラフ) の試作を、再生評価の記録の入力で回し、EKF と真値との誤差で比べる
     ├── lidar_odom_offline.sh        # 元の rosbag のスキャンから KISS-ICP で LiDAR オドメトリを作って記録する (上の 2 つの --lidar-odom 用。コンテナ内で実行)
     ├── loc_dataset.py               # データセット定義 (datasets/localization/) の読込

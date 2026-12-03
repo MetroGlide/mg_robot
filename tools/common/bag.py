@@ -168,6 +168,16 @@ def read_map_base_poses(
     bag_path: str, map_frame: str, odom_frame: str, base_frame: str
 ) -> Tuple[np.ndarray, np.ndarray]:
     """/tf の map->odom と odom->base を合成した map->base の姿勢列 (時刻, [x, y, yaw])。"""
+    mo, ob = read_map_odom_and_odom_base(bag_path, map_frame, odom_frame, base_frame)
+    idx = lm.hold_index(mo[:, 0], ob[:, 0])
+    valid = idx >= 0
+    return ob[valid, 0], lm.compose(mo[idx[valid], 1:4], ob[valid, 1:4])
+
+
+def read_map_odom_and_odom_base(
+    bag_path: str, map_frame: str, odom_frame: str, base_frame: str
+) -> Tuple[np.ndarray, np.ndarray]:
+    """/tf の map->odom と odom->base の並び (それぞれ (時刻, x, y, yaw) の行、時刻の順)。"""
     reader = open_reader(bag_path, topics=["/tf"])
     deserializer = MessageDeserializer({t.name: t.type for t in reader.get_all_topics_and_types()})
     map_odom: List[List[float]] = []
@@ -184,11 +194,7 @@ def read_map_base_poses(
             (map_odom if pair[0] == map_frame else odom_base).append(row)
     if not map_odom or not odom_base:
         raise SystemExit(f"エラー: {bag_path} の /tf に {map_frame}->{odom_frame} と {odom_frame}->{base_frame} が必要です。")
-    mo = np.array(sorted(map_odom))
-    ob = np.array(sorted(odom_base))
-    idx = lm.hold_index(mo[:, 0], ob[:, 0])
-    valid = idx >= 0
-    return ob[valid, 0], lm.compose(mo[idx[valid], 1:4], ob[valid, 1:4])
+    return np.array(sorted(map_odom)), np.array(sorted(odom_base))
 
 
 def read_static_transforms(bag_path: str) -> Dict[str, Tuple[str, np.ndarray]]:
