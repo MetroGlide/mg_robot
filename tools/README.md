@@ -20,6 +20,7 @@ tools/
 │   ├── loc_metrics.py     # 自己位置推定の評価指標 (誤差・飛び・NEES・遅れ・復旧) ※numpy のみ
 │   ├── scan_map.py        # スキャンと占有格子の地図の突き合わせ・光線追跡 ※numpy と scipy のみ
 │   ├── map_align.py       # 点群の地図への照合、waypoint-tool のグループの読込・移動、剛体のずれの当てはめ ※numpy と scipy のみ
+│   ├── waypoint_clearance.py # ウェイポイントと計画用地図の占有の距離 (地図の切り替えを追う) ※numpy と scipy のみ
 │   ├── odom_calib.py      # ホイールオドメトリ校正の計算 (窓ごとの相対移動の当てはめ) ※numpy のみ
 │   ├── status_timeline.py # 診断のレベルの遷移とイベントの集計・整形 ※ROS 不要 (rosbag_summary.py が使う)
 │   ├── event_timeline.py  # イベントログ (evt=...) の解析・結合・絞り込み・整形 ※ROS 不要。書式の読み取りは mg_utils.event_log
@@ -79,6 +80,7 @@ tools/
     ├── eval_depth_ghost.py          # 深度の障害物検出の、誤対応らしい検出 (一過性の検出・浮いた塊) を数える (make bag-eval-depth-ghost)
     ├── degrade_localization_map.py  # 測位用地図の加工 (線を太く、消す、局所的にずらす。AMCL が弱い状況の評価用)
     ├── add_keepout_to_map.py        # 地図に進入禁止の長方形を足す (計画用地図にだけ進入禁止がある状況のシナリオ用)
+    ├── check_waypoint_clearance.py  # 計画用地図の占有に近すぎるウェイポイントを探す (余白・膨張を変えるときの確かめ。使い方はスクリプトの冒頭)
     ├── run_slam_variant.sh          # パラメータ変種のオフラインSLAM実行〜評価までを一括実行
     ├── patch_params.py              # コメント付きパラメータ YAML の値を書き換え
     ├── record.sh                    # rosbag 記録 (MCAP。状態監視のトピックも加える。-n で外す)
@@ -144,3 +146,4 @@ make test pkg=tools
 | `test_static_transform.py` | 静的な座標変換の合成 (`common/geo.py`) |
 | `test_scan_map.py` | スキャンと地図の突き合わせ・光線追跡 (`common/scan_map.py`) |
 | `test_map_align.py` | 点群の地図への照合・グループの読込と移動・剛体のずれの当てはめ (`common/map_align.py`) |
+| `test_waypoint_clearance.py` | ウェイポイントと計画用地図の占有の距離、地図の切り替えの追跡 (`common/waypoint_clearance.py`) |
