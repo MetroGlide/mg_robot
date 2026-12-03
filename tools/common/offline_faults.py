@@ -11,6 +11,7 @@
   gnss_noise -> 直せない (再生評価だけで使う)
   gnss_accuracy -> 直せない (同上)
   gnss_bias_field -> 直せない (同上)
+  amcl_off   -> 直せない (ゲートの状態を変える。オフライン評価は記録のゲートの状態で休止を再現する)
 """
 
 from typing import Any, Dict, List, Mapping, Optional
