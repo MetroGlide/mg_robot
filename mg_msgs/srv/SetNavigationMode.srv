@@ -1,0 +1,8 @@
+# シーケンスの走行モード (ウェイポイントの set_navigation_mode と同じ) を変える。
+# 走行していないとき (Nav2 のゴールがないとき) だけ受け付け、次のゴールから効く。次の set_navigation_mode まで保つ
+
+# normal / queue_wait / keep_moving
+string mode
+---
+bool success
+string message

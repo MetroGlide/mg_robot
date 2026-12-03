@@ -20,7 +20,7 @@ from mg_msgs.msg import ActivityLamp, ActivityLampTable
 from mg_msgs.msg import NavigationActivity, PauseRequest, SequencerStatus
 from mg_msgs.msg import WaypointInfo
 from mg_msgs.msg import WaypointList as WaypointListMsg
-from mg_msgs.srv import LoadMaps, SendGoal, StartSequence, TriggerSequence
+from mg_msgs.srv import LoadMaps, SendGoal, SetNavigationMode, SetSpeedLimit, StartSequence, TriggerSequence
 
 from mg_utils.event_log import EventLog
 from mg_waypoint_navigation.waypoint import WaypointList, WaypointsLoader
@@ -171,6 +171,15 @@ class WaypointSequencerNode(Node):
         self._load_map_srv = self.create_service(
             LoadMaps, "~/load_map", self._on_load_map_srv,
             callback_group=ReentrantCallbackGroup()
+        )
+
+        # Web UI などから、ウェイポイントのアクションと同じ切り替えをする (途中から走り直すときの合わせ込み)
+        self._set_navigation_mode_srv = self.create_service(
+            SetNavigationMode, "~/set_navigation_mode", self._on_set_navigation_mode_srv,
+            callback_group=ReentrantCallbackGroup()
+        )
+        self._set_speed_limit_srv = self.create_service(
+            SetSpeedLimit, "~/set_speed_limit", self._on_set_speed_limit_srv
         )
 
         self._set_index_sub = self.create_subscription(
@@ -325,6 +334,23 @@ class WaypointSequencerNode(Node):
     def _on_load_map_srv(self, request: LoadMaps.Request, response: LoadMaps.Response):
         response.success, response.message = self._fsm.map_loader.load(
             request.localization, request.planning)
+        return response
+
+    def _on_set_navigation_mode_srv(
+            self, request: SetNavigationMode.Request, response: SetNavigationMode.Response):
+        result = self._fsm.set_navigation_mode(request.mode)
+        response.success = result.success
+        response.message = result.message
+        return response
+
+    def _on_set_speed_limit_srv(self, request: SetSpeedLimit.Request, response: SetSpeedLimit.Response):
+        try:
+            limit = self._fsm.speed_limiter.set(request.speed_mps, "service")
+        except ValueError as e:
+            response.success, response.message = False, str(e)
+            return response
+        response.success = True
+        response.message = f"speed limit: {limit:.2f} m/s" if limit > 0.0 else "speed limit: none"
         return response
 
     def _on_set_index(self, msg: Int16):

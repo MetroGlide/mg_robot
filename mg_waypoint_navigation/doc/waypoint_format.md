@@ -171,6 +171,23 @@ MMI の物理スイッチ (`mmi_switch_node`、[mg_drivers](../../mg_drivers/REA
 - モードは次の `set_navigation_mode` まで保たれる。区間で使うときは、入口の WP で切り替え、出口の WP で `normal` に戻す (間の WP には書かない)
 - アクションを持つ WP では、通過点でも到達時にゴールを取り消してアクションを実行するので、そこで一旦止まる。止まると危険な場所 (横断歩道の上など) には置かない
 - 各モードの動きは [architecture](./architecture.md#衝突対応)
+- 途中の WP から走り直すときは、入口のアクションを通らない。Web UI (または `~/set_navigation_mode`) で合わせてから始める
+
+### type: set_speed_limit — 速度の上限
+
+```yaml
+- type: set_speed_limit
+  speed_mps: 0.3
+```
+
+| フィールド | 型 | デフォルト | 説明 |
+| :--- | :--- | :--- | :--- |
+| `speed_mps` | float | (必須) | 経路追従 (RPP) の速度の上限 [m/s]。`0` は上限なし。負の値は読み込みで拒否する |
+
+- 上限は次の `set_speed_limit` まで保たれ、走行の開始・停止でも戻らない (走行モードと同じ)。区間で使うときは、入口の WP で下げ、出口の WP で `0` に戻す
+- 自己位置監視の速度の上限 (走行制約・センサ構成) とは、速度の上限の調停 (`mg_navigation` の `speed_limit_arbiter`) で小さい方が効く ([mg_navigation](../../mg_navigation/README.md))
+- 効くのは Nav2 の経路追従だけ。リカバリーの後退・首振りと、手動操作は対象外
+- 途中の WP から走り直すときは、Web UI (または `~/set_speed_limit`) で合わせてから始める
 
 ---
 
@@ -236,7 +253,7 @@ waypoints:
 1. waypoint-tool の `Settings > Option Schema` の **Import** から
    [`mg_waypoint.schema.json`](../waypoint_tool/mg_waypoint.schema.json) を読み込む。
    `navigation`（`is_through_point` / `through_tolerance`）と `on_reached_actions`
-   （本ドキュメントの7種類のアクション）が Inspector に入力フォームとして現れる。
+   （本ドキュメントの8種類のアクション）が Inspector に入力フォームとして現れる。
 2. `Settings > Export Templates` の **Import** から
    [`mg_waypoint_v2.wpt_template`](../waypoint_tool/mg_waypoint_v2.wpt_template) を読み込む。
    エクスポート時にこのテンプレートを選ぶと、本ドキュメントの v2.0 形式で YAML が出力される。

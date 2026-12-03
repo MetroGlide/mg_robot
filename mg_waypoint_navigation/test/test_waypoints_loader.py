@@ -30,10 +30,15 @@ def test_valid_file(tmp_path):
              "srv_module": "std_srvs.srv", "srv_class": "SetBool"},
             {"type": "set_navigation_mode", "mode": "queue_wait"},
             {"type": "set_navigation_mode", "mode": "keep_moving"},
+            {"type": "set_speed_limit", "speed_mps": 0.3},
+            {"type": "set_speed_limit", "speed_mps": 0},
         ]},
         {"index": 0, "pose": _pose()},
     ])
     assert [w.index for w in wl.get_all()] == [0, 1]
+    actions = wl.get(1).on_reached_actions
+    assert [a.speed_mps for a in actions if a.type == "set_speed_limit"] == [0.3, 0]
+    assert actions[3].to_dict() == {"type": "set_speed_limit", "speed_mps": 0.3}
 
 
 @pytest.mark.parametrize("action", [
@@ -45,6 +50,11 @@ def test_valid_file(tmp_path):
     {"type": "load_map"},
     {"type": "wait", "countdown_ms": -1},
     {"type": "set_navigation_mode", "mode": "fast"},
+    {"type": "set_speed_limit"},
+    {"type": "set_speed_limit", "speed_mps": -0.1},
+    {"type": "set_speed_limit", "speed_mps": "slow"},
+    {"type": "set_speed_limit", "speed_mps": True},
+    {"type": "set_speed_limit", "speed_mps": float("nan")},
 ])
 def test_invalid_action_is_rejected(tmp_path, action):
     with pytest.raises(ValueError, match="waypoint index 0"):

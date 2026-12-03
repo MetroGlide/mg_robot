@@ -23,6 +23,8 @@ MG-01 の独自メッセージ・サービスの定義。ノードは持たな�
 | `TriggerSequence` | 物理ボタンなどからの走行開始の要求。IDLE のときだけ受け付け、断ったら理由を返す (要求元を渡す) | `waypoint_sequencer_node` (`~/trigger`) | `mmi_switch_node` |
 | `SendGoal` | BT を指定して、手動でゴールを 1 つ送る (走行中でないときだけ受け付ける) | `waypoint_sequencer_node` (`~/navigate_to_pose`) | Web UI |
 | `LoadMaps` | 測位用・計画用の地図を `map_server` に読み込ませる (空文字の側は変更しない) | `waypoint_sequencer_node` (`~/load_map`) | Web UI |
+| `SetNavigationMode` | シーケンスの走行モードを変える (ゴールを走っていないときだけ受け付ける) | `waypoint_sequencer_node` (`~/set_navigation_mode`) | Web UI |
+| `SetSpeedLimit` | ウェイポイントで指定する速度の上限を変える (0 は上限なし) | `waypoint_sequencer_node` (`~/set_speed_limit`) | Web UI |
 | `GetPoseGraph` | ポーズグラフ全体を取得する | `mg_slam` の旧 Python 版 | `mg_slam` のプレビュー |
 | `ResetSimRobotPose` | シミュレータのロボットの位置を戻す | なし (どこからも使われていない) | なし |
 
