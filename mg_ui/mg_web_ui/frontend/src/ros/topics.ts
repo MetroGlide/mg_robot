@@ -11,6 +11,8 @@ export const TOPICS = {
   WAYPOINT_SET_NEXT_INDEX: nodeNs(NODE_NS.WAYPOINT_SEQUENCER, '/set_next_waypoint_index'),
   WAYPOINT_LOADED_MAPS: nodeNs(NODE_NS.WAYPOINT_SEQUENCER, '/loaded_maps'),
   WAYPOINT_NAVIGATION_MODE: nodeNs(NODE_NS.WAYPOINT_SEQUENCER, '/navigation_mode'),
+  // ウェイポイントで指定した速度の上限 [m/s] (0 は上限なし。transient_local)
+  WAYPOINT_SPEED_LIMIT: nodeNs(NODE_NS.WAYPOINT_SEQUENCER, '/speed_limit'),
   AMCL_GATE_STATE: '/amcl_gate_arbiter/state',
   LOCALIZATION_STATUS: '/localization/status',
   GNSS_PUBLISH_STATE: '/slam_gnss_nav_bridge/publish_state',
