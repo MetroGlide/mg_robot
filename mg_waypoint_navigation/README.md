@@ -170,6 +170,8 @@ BT の動きは、シナリオテスト (`dynamic_stop_and_resume`、`dynamic_pe
 | `sequencer.run_started` | INFO | 走行の開始 (一時停止からの再開は含まない) |
 | `sequencer.run_finished` | INFO / ERROR | 走行の終了 (`result`: `goal_reached` / `error` / `stopped`) |
 | `sequencer.paused` / `sequencer.resumed` | WARN / INFO | 一時停止と再開 (`requesters`) |
+| `sequencer.navigation_mode_changed` | INFO | `~/set_navigation_mode` で走行モードを変えた (`mode`、`before`、`source`) |
+| `sequencer.speed_limit_changed` | INFO | 速度の上限を変えた (`limit`、`before`、`source`: `action` / `service`) |
 | `sequencer.waypoint_reached` | INFO | ウェイポイントに着いた (`result`: `SUCCEEDED` / `PASSED`) |
 | `sequencer.manual_goal_finished` | INFO | 手動ゴールが終わった (`result`) |
 | `sequencer.trigger_accepted` / `sequencer.trigger_rejected` | INFO | `~/trigger` を受け付けた / 断った (`requester`、`index`、断った理由の `reason`) |
