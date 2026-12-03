@@ -33,7 +33,7 @@ scenarios/
 
 | シナリオ | 保証すること |
 |---|---|
-| `waypoint_all_actions` | waypoint の到達時アクション 7 種 (`publish` / `service` / `wait` / `load_map` / `wait_trigger` / `set_navigation_mode` / `amcl_reset`) が実行され、シーケンスが最後まで進む。publish の受信と地図の再配信を確認 |
+| `waypoint_all_actions` | waypoint の到達時アクション 8 種 (`publish` / `service` / `wait` / `load_map` / `wait_trigger` / `set_navigation_mode` / `set_speed_limit` / `amcl_reset`) が実行され、シーケンスが最後まで進む。publish の受信と地図の再配信、`set_speed_limit` の区間の速度を確認 |
 | `sequencer_pause_resume` | 走行中の一時停止要求で 4 秒以上止まり、解除で再開して最後まで到達する |
 | `sequencer_stop_restart` | 走行中に停止して次の index を設定すると、止まったあと (auto_start が) 再開して最後まで到達する |
 | `dynamic_persistent_recovery` | 走行中のロボットを壁で囲い込んで居座らせると、待機時間を超えてリカバリーに入り、引き直しが通らないので後退と首振りまで進む。後退をくり返しても囲いの壁に当たらず、除去後に到達する |
