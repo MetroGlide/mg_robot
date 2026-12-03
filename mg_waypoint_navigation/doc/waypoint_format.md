@@ -60,7 +60,7 @@ waypoints:
 
 #### 例: 自己位置監視のプロファイルを切り替える
 
-区間によって、自己位置監視の判定の組み合わせや自動復旧の有無を変えたいときは、自己位置監視のサービス `set_profile` を `service` で呼ぶ。`profile` が空なら基本設定に戻る。
+区間によって、自己位置監視の判定の組み合わせや自動復旧の有無を変えたいときは、自己位置監視のサービス `set_profile` を `service` で呼ぶ。`profile` が空なら基本設定に戻る (起動時に指定したプロファイルも外れる。起動時の組に戻すときは、その名前を書く)。
 
 ```yaml
 - type: service
@@ -75,7 +75,24 @@ waypoints:
 - 切り替えると、自己位置監視は作り直される。状態は NORMAL に戻り、復旧の起点 (アンカー) とスキャンの一致率の基準は捨てられる。止まっているウェイポイントで切り替え、自己位置の復旧中は避ける。
 - プロファイルは、走行が終わっても残る。区間の終わりで、空の `profile` に戻す。`amcl_on` と `amcl_off` のように、切り替えた側が戻す責任を持つ。
 - 自己位置監視が起動していない (`localization_monitor:=watchdog` など) ときは、サービスがなく、失敗になる。
-- 将来の拡張: `amcl_off` の区間で、自己位置監視が自動で AMCL の判定を外す案が [doc/ideas](../../doc/ideas/localization_gate_awareness.md) にある。
+- AMCL を止める区間 (`amcl_off`〜`amcl_on`) のために切り替える必要はない (下記)。
+
+#### 例: AMCL を止める区間
+
+地図のない所や特徴の少ない所など、AMCL を使わない区間は、入口の WP で AMCL を切り、出口の WP で入れる。
+
+```yaml
+- type: service            # 入口 (amcl_off)
+  service: /amcl_gate_arbiter/waypoint/change_publish_state
+  srv_module: std_srvs.srv
+  srv_class: SetBool
+  request: {data: false}
+```
+
+- 区間の中は、ホイールオドメトリと GNSS で走る。自己位置監視は AMCL の休止として扱い、AMCL とスキャンの判定を外し、照合も補正も復旧もしない ([mg_localization_supervisor](../../mg_localization_supervisor/README.md#amcl-のゲートの調停-amcl_gate_arbiter))。
+- 出口で `data: true` を送ると、自己位置監視が地図照合で確かめてから AMCL を戻す。出口の WP は、地図のある側の、スキャンが地図とよく合う (特徴の多い) 所に置く。照合で決まらない間は、ホイールオドメトリと GNSS のまま走りながら照合を続ける。
+- 入口・出口の WP は、アクションのために一旦止まる。止まってよい所に置く。
+- 途中の WP から走り直すとき (`~/set_next_waypoint_index`) は、入口のアクションを通らない。区間の中から走り直すときは、Web UI の「Actions」で AMCL を切ってから始める。
 
 ### type: publish — トピックパブリッシュ
 
