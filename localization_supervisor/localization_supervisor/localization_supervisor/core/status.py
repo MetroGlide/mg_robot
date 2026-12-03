@@ -44,6 +44,7 @@ class StatusView:
     in_grace: bool = False
     footprint_in_lethal: bool = False
     lethal_depth_m: float = -1.0
+    pose_continuous: bool = False
     situation: str = ''
     degree: int = 0
     possible_error_m: float = 0.0
@@ -86,6 +87,7 @@ def status_view(result: StepResult, config: SupervisorConfig, profile: str) -> S
         fusion_level=result.fusion.level, trusted=trusted, in_grace=in_grace,
         footprint_in_lethal=safety is not None and safety.in_lethal,
         lethal_depth_m=-1.0 if safety is None else safety.depth_m,
+        pose_continuous=result.continuity is not None and result.continuity.continuous,
         profile=profile, last_event=result.last_event, checks=checks, **_conduct_fields(result),
         **_verify_fields(result), sensor_set=result.sensor_set)
 
@@ -168,6 +170,7 @@ def localization_health(view: StatusView) -> Tuple[str, str, Dict[str, str]]:
         'fusion_level': f'{view.fusion_level:.3f}',
         'in_grace': str(view.in_grace),
         'footprint_in_lethal': str(view.footprint_in_lethal),
+        'pose_continuous': str(view.pose_continuous),
         'profile': view.profile,
         'last_event': view.last_event,
     }

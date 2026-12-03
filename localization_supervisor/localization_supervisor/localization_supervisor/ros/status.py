@@ -19,6 +19,7 @@ def to_message(view: StatusView, stamp) -> LocalizationStatus:
     msg.in_grace = view.in_grace
     msg.footprint_in_lethal = view.footprint_in_lethal
     msg.lethal_depth_m = float(view.lethal_depth_m)
+    msg.pose_continuous = view.pose_continuous
     msg.situation = view.situation
     msg.degree = int(view.degree)
     msg.possible_error_m = float(view.possible_error_m)
