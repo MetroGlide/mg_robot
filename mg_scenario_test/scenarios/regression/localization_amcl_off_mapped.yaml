@@ -13,6 +13,8 @@ timeout: 600
 record_topics: [/sim_scenario_test/entity_poses, /amcl_pose_origin, /odom/gps, /ekf_global_odom, /odom, /localization/status, /amcl_gate_arbiter/state, /speed_limit, /cmd_vel, /initialpose, /rosout]
 
 stack_args:
+  # 自己位置監視と AMCL 検証ゲートがある構成で確かめる (休止は自己位置監視の扱い。.env によらない)
+  localization_config: supervised
   waypoints_load_path: "pkg://mg_scenario_test/scenarios/data/mapless_section_waypoints.yaml"
 
 setup:
