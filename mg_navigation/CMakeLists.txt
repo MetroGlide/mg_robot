@@ -189,6 +189,7 @@ ament_python_install_package(${PROJECT_NAME})
 
 install(PROGRAMS
   scripts/amcl_watchdog/amcl_watchdog_node.py
+  scripts/speed_limit_arbiter/speed_limit_arbiter_node.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

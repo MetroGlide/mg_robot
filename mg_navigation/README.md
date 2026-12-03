@@ -16,6 +16,7 @@ AMCL の初期化・入/切の調停・自己位置監視ノードは [mg_locali
 | 実行ファイル | 内容 |
 | :--- | :--- |
 | `amcl_watchdog_node.py` | AMCL の共分散を監視し、大きい状態が続いたら再初期化を要求する (従来の監視) |
+| `speed_limit_arbiter_node.py` | 要求元ごとの速度の上限のうち最も小さい値を、controller_server に出す ([下記](#速度の上限の調停-speed_limit_arbiter)) |
 
 ### C++
 
@@ -45,6 +46,21 @@ AMCL の初期化・入/切の調停・自己位置監視ノードは [mg_locali
 | レイヤー | 内容 |
 | :--- | :--- |
 | `KeepoutEscapeLayer` (`keepout_escape_layer`) | 自己位置のずれでロボットの中心が計画用地図の障害物の縁に入ったとき、自己位置監視が跳んでいないと判定していれば、縁の帯を通れる最大のコストに下げ、止まらずに縁から出る経路を引けるようにする ([doc/costmap_and_collision.md](./doc/costmap_and_collision.md#計画用地図の障害物の縁からの脱出-keepout_escape_layer)) |
+
+## 速度の上限の調停 (speed_limit_arbiter)
+
+controller_server の速度の上限 (`speed_limit_topic`、`nav2_msgs/SpeedLimit`) に複数の要求元が直接出すと、互いに上書きする。そこで、要求元ごとのトピック (`<input_prefix>/<要求元>`) で受け、上限のある要求元のうち最も小さい値を出す (`params/speed_limit_arbiter.yaml`。`bringup.launch.py` が `use_navigation` のとき起動する)。
+
+| 要求元 | 出すもの |
+| :--- | :--- |
+| `localization` | 自己位置監視の走行制約とセンサ構成の上限 (`mg_localization_supervisor` の出力部 `speed_limit`) |
+| `waypoint` | ウェイポイントの `set_speed_limit` と、シーケンサの `~/set_speed_limit` ([mg_waypoint_navigation](../mg_waypoint_navigation/doc/waypoint_format.md)) |
+
+- 上限は絶対値 [m/s] だけを扱い、0 は上限なし。割合 (`percentage`) の要求は捨てる。
+- 変わったときと、一定の周期で出す (controller_server が後から起動しても届くように)。要求元が止まっても、最後の値を保つ (遅い側に倒す)。
+- 変わったらイベント `nav.speed_limit_changed` (`limit`、その値を決めた要求元 `holders`)。
+- トピックのつながりは `test/test_speed_limit_arbiter.py` が検査する。
+- 負荷は、小さなメッセージを受けて比べるだけ。戻し方: ウェイポイントの `set_speed_limit` を書かなければ、自己位置監視の上限だけが今までどおり効く。
 
 ## launch
 

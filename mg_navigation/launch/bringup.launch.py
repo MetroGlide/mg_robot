@@ -185,6 +185,17 @@ def generate_launch_description():
             condition=IfCondition(use_navigation_arg.launch_config),
         ),
 
+        # 速度の上限の調停 (自己位置監視とウェイポイントの上限の小さい方を controller_server に出す)
+        Node(
+            package='mg_navigation',
+            executable='speed_limit_arbiter_node.py',
+            name='speed_limit_arbiter',
+            parameters=[os.path.join(pkg_dir, 'params', 'speed_limit_arbiter.yaml'),
+                        {'use_sim_time': simulation_arg.launch_config}],
+            output='screen',
+            condition=IfCondition(use_navigation_arg.launch_config),
+        ),
+
         # Waypoint Sequencer
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(

@@ -227,9 +227,11 @@ recovery:
     # variance_scale_topic と同じトピック
     - type: variance_scale
       params: {topic: /gnss_variance_scale, residual: gnss_vs_ekf}
-    # 走行制約 (conduct) の速度の上限を、controller_server の /speed_limit に出す (AMCL 検証ゲートがあるときだけ上限が出る)
+    # 走行制約 (conduct) の速度の上限を、速度の上限の調停 (mg_navigation の speed_limit_arbiter) の要求元 localization に出す
+    # (AMCL 検証ゲートがあるときだけ上限が出る。調停がウェイポイントの上限と小さい方を controller_server に出す)
     - name: speed_limit
       type: "mg_localization_supervisor.actuators.speed_limit:SpeedLimitActuator"
+      params: {topic: /speed_limit/localization}
     # センサ構成が変わったら、ほかのノードのパラメータを切り替える (センサの途絶の見張りからの引き継ぎ)。
     # LiDAR なしの構成では、collision_monitor の scan の途絶による停止を切り、見張りの LiDAR の一時停止を外して、
     # 深度の障害物 (ローカルコストマップ) と構成の速度の上限で走る。all は全部のセンサ構成に戻ったときの値 (設定ファイルと同じ)
