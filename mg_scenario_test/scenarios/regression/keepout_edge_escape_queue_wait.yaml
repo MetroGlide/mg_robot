@@ -1,0 +1,31 @@
+version: "2.0"
+name: keepout_edge_escape_queue_wait
+description: >
+  keepout_edge_escape と同じく、計画用地図の障害物の縁に自己位置が跳ばずに入ったまま次のゴールが来る状況を、
+  queue_wait モードで確かめる。queue_wait のリカバリーは待つだけで脱出の段階が無いので、
+  global_costmap の keepout_escape_layer が縁を下げなければ、計画が失敗したまま待ち続けて到達しない。
+profile: mg01
+world: warehouse
+tags: [localization, keepout, mg_sequencer]
+timeout: 240
+
+stack_args:
+  waypoints_load_path: "pkg://mg_scenario_test/scenarios/data/keepout_edge_queue_wait_waypoints.yaml"
+  localization_monitor: supervisor
+  localization_gate: "false"
+  localization_profile: none
+
+setup:
+  - respawn: { pose: { x: 0.0, y: 0.0, yaw: 0.0 }, settle_sec: 3.0 }
+
+monitors:
+  - max_stop_duration: { max_stop_sec: 6.0, from_goal_started: 1, until_goal_reached: 1 }
+
+run:
+  mg_sequencer:
+    waypoints_file: "pkg://mg_scenario_test/scenarios/data/keepout_edge_queue_wait_waypoints.yaml"
+    waypoint_timeout_sec: 120
+
+expect:
+  - reached_all
+  - time_limit: { sec: 240 }

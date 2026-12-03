@@ -145,6 +145,21 @@ foreach(bt_plugin ${BT_PLUGIN_LIBS})
   target_compile_definitions(${bt_plugin} PRIVATE BT_PLUGIN_EXPORT)
 endforeach()
 
+# global_costmap が読み込むコストマップのレイヤー (nav2_params.yaml の plugins)
+find_package(pluginlib REQUIRED)
+set(COSTMAP_PLUGIN_DEPENDENCIES
+  "rclcpp"
+  "nav2_costmap_2d"
+  "pluginlib"
+  "localization_supervisor_msgs"
+)
+add_library(mg_costmap_plugins SHARED
+  src/costmap_plugins/keepout_escape_plan.cpp
+  src/costmap_plugins/keepout_escape_trust.cpp
+  src/costmap_plugins/keepout_escape_layer.cpp)
+ament_target_dependencies(mg_costmap_plugins ${COSTMAP_PLUGIN_DEPENDENCIES})
+pluginlib_export_plugin_description_file(nav2_costmap_2d costmap_plugins.xml)
+
 ################################################################################
 # Install
 ################################################################################
@@ -152,7 +167,7 @@ install(DIRECTORY launch params rviz
   DESTINATION share/${PROJECT_NAME}
 )
 
-install(TARGETS mg_bt_path_clearance ${BT_PLUGIN_LIBS}
+install(TARGETS mg_bt_path_clearance ${BT_PLUGIN_LIBS} mg_costmap_plugins
   ARCHIVE DESTINATION lib
   LIBRARY DESTINATION lib
   RUNTIME DESTINATION bin
@@ -212,6 +227,10 @@ if(BUILD_TESTING)
   target_link_libraries(
     test_is_localization_healthy_condition mg_is_localization_healthy_condition_bt_node)
   ament_target_dependencies(test_is_localization_healthy_condition ${BT_PLUGIN_DEPENDENCIES})
+
+  ament_add_gtest(test_keepout_escape test/test_keepout_escape.cpp)
+  target_link_libraries(test_keepout_escape mg_costmap_plugins)
+  ament_target_dependencies(test_keepout_escape ${COSTMAP_PLUGIN_DEPENDENCIES})
 
   ament_add_gtest(test_verify_localization_action test/test_verify_localization_action.cpp)
   target_link_libraries(test_verify_localization_action mg_verify_localization_action_bt_node)

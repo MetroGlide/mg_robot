@@ -123,8 +123,8 @@ def generate_launch_description():
         description='log level')
 
     declare_global_planner_cmd = DeclareLaunchArgument(
-        'global_planner', default_value='smac_lattice',
-        description='Global planner: params/planner_<name>.yaml (smac_lattice or navfn)')
+        'global_planner', default_value='navfn',
+        description='Global planner: params/planner_<name>.yaml (navfn or smac_lattice)')
 
     declare_planning_map_yaml_cmd = DeclareLaunchArgument(
         'planning_map',

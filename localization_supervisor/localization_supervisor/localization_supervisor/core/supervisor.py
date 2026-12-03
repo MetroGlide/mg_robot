@@ -40,6 +40,7 @@ from .map_match import CandidatePose, MatchDecision
 from .motion_gate import GateState, GateStep, MatchRequest, MotionGate
 from .recovery.planner import RecoveryPlan, RecoveryPlanner
 from .residuals import ResidualStats, ResidualTracker
+from .continuity import ContinuityChecker, ContinuityResult
 from .safety import FootprintChecker, SafetyResult
 from .scan_buffer import ScanBuffer
 from .sensor_sets import ALL as ALL_SENSORS, SensorSetTracker
@@ -83,6 +84,8 @@ class StepResult:
     in_grace: bool
     hold_requested: bool
     safety: Optional[SafetyResult] = None
+    # 姿勢の連続性 (設定に continuity がなければ None)
+    continuity: Optional[ContinuityResult] = None
     isolated_sources: List[str] = field(default_factory=list)
     last_event: str = ''
     events: List[Event] = field(default_factory=list)
@@ -147,6 +150,9 @@ class Supervisor:
         self.conduct: Optional[ConductPlanner] = (
             ConductPlanner(config.conduct) if config.conduct is not None and self.gate is not None else None)
         self._clearance: Optional[float] = None
+        # 姿勢の連続性 (窓の中の標本を保つため、プロファイルを変えても作り直さない)
+        self.continuity: Optional[ContinuityChecker] = (
+            ContinuityChecker(config.continuity) if config.continuity is not None else None)
         self.sensor_sets: Optional[SensorSetTracker] = (
             SensorSetTracker(config.sensor_sets, {n: c.kind for n, c in config.sources.items()})
             if config.sensor_sets else None)
@@ -175,6 +181,8 @@ class Supervisor:
         # 走行制約は、自己位置状況を保つため作り直さず、設定 (対応表など) だけをプロファイルの値に差し替える
         if self.conduct is not None and config.conduct is not None:
             self.conduct.config = config.conduct
+        if self.continuity is not None and config.continuity is not None:
+            self.continuity.config = config.continuity
         self.anchors = AnchorStore(config.anchors) if config.anchors is not None else None
         self.safety = FootprintChecker(config.safety) if config.safety is not None else None
         self.scans: Optional[ScanBuffer] = config.scan_buffer.make() if config.scan_buffer is not None else None
@@ -447,6 +455,7 @@ class Supervisor:
         trusted = normal and not in_grace and gate_open and self._trusted(evidences, fusion)
         self._update_anchors(snapshot, trusted)
         safety = self._check_safety(snapshot)
+        continuity = self.continuity.check(snapshot) if self.continuity is not None else None
         residuals = self._update_residuals(snapshot, trusted)
 
         self._state_events(state_before, decision, fusion)
@@ -455,6 +464,7 @@ class Supervisor:
         return StepResult(sensor_set=sensor_set, 
             stamp=now, state=state, decision=decision, fusion=fusion, evidences=evidences,
             trusted=trusted, in_grace=in_grace, hold_requested=self.machine.hold_requested, safety=safety,
+            continuity=continuity,
             isolated_sources=self._isolated(), last_event=self._last_event, events=events,
             directives=directives, plan=plan, blame=self.machine.blame, residuals=residuals,
             applied_scales=self._applied_scales(residuals))

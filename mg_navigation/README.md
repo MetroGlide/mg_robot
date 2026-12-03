@@ -38,6 +38,14 @@ AMCL の初期化・入/切の調停・自己位置監視ノードは [mg_locali
 
 判定の仕様、ポート、ログは [doc/bt_plugins.md](./doc/bt_plugins.md)。
 
+### コストマップのレイヤー
+
+`global_costmap` が読み込む (`params/nav2_params.yaml` の `plugins`。ライブラリ `mg_costmap_plugins`、`costmap_plugins.xml`)。
+
+| レイヤー | 内容 |
+| :--- | :--- |
+| `KeepoutEscapeLayer` (`keepout_escape_layer`) | 自己位置のずれでロボットの中心が計画用地図の障害物の縁に入ったとき、自己位置監視が跳んでいないと判定していれば、縁の帯を通れる最大のコストに下げ、止まらずに縁から出る経路を引けるようにする ([doc/costmap_and_collision.md](./doc/costmap_and_collision.md#計画用地図の障害物の縁からの脱出-keepout_escape_layer)) |
+
 ## launch
 
 | ファイル | 内容 |
@@ -60,7 +68,7 @@ AMCL の初期化・入/切の調停・自己位置監視ノードは [mg_locali
 | `localization_map` | 測位用の地図 (`mg_bringup` から渡される) |
 | `planning_map` | 計画用の地図 (同上) |
 | `params_file` | Nav2 (AMCL を含む) のパラメータ (`mg_bringup` では `nav2_params_file`) |
-| `global_planner` | プランナの選択: `smac_lattice` / `navfn` |
+| `global_planner` | プランナの選択: `navfn` / `smac_lattice` |
 | `use_navigation` | `false` で、`map_server` と AMCL などの自己位置推定だけを起動する (rosbag の再生評価用) |
 | `use_waypoints_follower` | ウェイポイントシーケンサの起動 (`use_navigation` も `true` のとき) |
 | `waypoints_load_path` | ウェイポイントのファイル |
@@ -93,7 +101,7 @@ AMCL の初期化・入/切の調停・自己位置監視ノードは [mg_locali
 
 ```bash
 make navigation                               # 自己位置推定 + Nav2 + ウェイポイントシーケンサ
-make navigation OPTS="localization_supervisor:=true global_planner:=navfn"
+make navigation OPTS="localization_supervisor:=true global_planner:=smac_lattice"
 make rviz2-navigation                         # (別端末) RViz2
 ```
 
@@ -114,7 +122,7 @@ make rviz2-navigation                         # (別端末) RViz2
 make test pkg=mg_navigation   # Nav2 のパラメータの整合、watchdog の状態の対応づけ
 ```
 
-BT プラグインの判定 (gtest) は、develop コンテナで colcon test を使う。
+BT プラグインとコストマップのレイヤーの判定 (gtest) は、develop コンテナで colcon test を使う。
 
 ```bash
 colcon build --packages-select mg_navigation
@@ -123,7 +131,7 @@ colcon test --packages-select mg_navigation --ctest-args -R test_ && colcon test
 
 ## 依存
 
-`mg_localization_supervisor`、`localization_supervisor`、`localization_supervisor_msgs`、`mg_utils`、`mg_waypoint_navigation`、`navigation2`、`nav2_bringup`。BT プラグインは `behaviortree_cpp_v3`、`nav2_behavior_tree`、`nav2_costmap_2d`、`nav2_util`。コストマップとコリジョンモニタは、リポジトリ内の修正版 ([nav2_pkg](../nav2_pkg/README.md))。
+`mg_localization_supervisor`、`localization_supervisor`、`localization_supervisor_msgs`、`mg_utils`、`mg_waypoint_navigation`、`navigation2`、`nav2_bringup`。BT プラグインは `behaviortree_cpp_v3`、`nav2_behavior_tree`、`nav2_costmap_2d`、`nav2_util`。コストマップのレイヤーは `nav2_costmap_2d`、`pluginlib`、`localization_supervisor_msgs`。コストマップとコリジョンモニタは、リポジトリ内の修正版 ([nav2_pkg](../nav2_pkg/README.md))。
 
 ## ドキュメント
 
@@ -132,6 +140,6 @@ colcon test --packages-select mg_navigation --ctest-args -R test_ && colcon test
 | [doc/localization.md](./doc/localization.md) | 自己位置推定の構成、watchdog による監視 |
 | [doc/localization_target.md](./doc/localization_target.md) | 自己位置推定の最終形 (一部未実装): ノードの役割、機能 × センサ、起動、BT との受け渡し、センサ構成、例外、構成と戻すルート |
 | [doc/architecture.md](./doc/architecture.md) | Nav2 のノード、速度指令の経路、コントローラ、BT、アンカーの規則 |
-| [doc/costmap_and_collision.md](./doc/costmap_and_collision.md) | コストマップ、グローバルプランナ、衝突の防止 (`collision_monitor`) |
+| [doc/costmap_and_collision.md](./doc/costmap_and_collision.md) | コストマップ (計画用地図の障害物の縁からの脱出を含む)、グローバルプランナ、衝突の防止 (`collision_monitor`) |
 | [doc/bt_plugins.md](./doc/bt_plugins.md) | `IsPathClear`・`IsPathBlocked`・`CommitPath`・`FindFreeStart`・`IsLocalizationHealthy` の判定とポート |
 | [doc/rpp_tuning.md](./doc/rpp_tuning.md) | RPP のパラメータの意味、値の関係、調整の進め方、症状と対処 |

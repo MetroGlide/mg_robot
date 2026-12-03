@@ -30,6 +30,8 @@ bool in_grace
 bool footprint_in_lethal
 # 致死セルへの食い込みの深さ [m] (かかっていなければ 0、計算できなければ -1)
 float32 lethal_depth_m
+# 姿勢の連続性: 設定 continuity の姿勢が、直近の窓の間に跳んでいないか (設定が無い、判定できないときは false)
+bool pose_continuous
 
 # 走行制約 (AMCL 検証ゲートと走行制約の設定があるとき。なければ situation は空)
 # 状況: uninitialized / normal / suspect / undecided / unobserved / recovering

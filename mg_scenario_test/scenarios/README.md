@@ -57,6 +57,9 @@ scenarios/
 | `localization_drift_stuck` | 棚の手前でシーケンサが止まっている間に、自己位置推定を棚の中へ少しずつずらしても、止まったままにならず、次のゴールへ到達する。止まっていると AMCL も GNSS も更新されず、推定の footprint が地図の棚にかかって経路を作れなくなる状況。自己位置監視の準備は走行中に待つ (`wait_for`)。自己位置監視・プリセットは `localization_drift_driving` と同じ。`known_issue` (下記) |
 | `gate_drift_driving`、`gate_jump_driving` | 自己位置監視ノードの中の AMCL 検証ゲート (`localization_gate: "true"`、自己位置監視のプロファイル `notify_only`) の戻し方を、走りへの影響で確かめる。`localization_drift_driving` と同じ通路を走る間に、AMCL を少しずつずらす (`_drift`。AMCL 検証ゲートが閉じる前に EKF がずれを取り込み、戻すのは大きい補正になる) か、1 回だけ飛ばす (`_jump`。`localization_spread` の広がりを小さくしたもの。AMCL 検証ゲートがすぐ閉じ、戻すのは小さい補正になる)。合否は、ずれたまま止める要求なしで走った距離 (`localization_outcome`)・止まったままの時間・到達。戻し方 (その場で補正する / 止まってから補正する / 大きさで分ける) は、自己位置監視の設定の `gate.settings` (`small_correction_m`・`small_correction_rad`) を変えた設定ファイルを `supervisor_config` で渡して比べ、`make scenario-plot` で、姿勢補正の直後の速度の指令の回転の急な変化を見る |
 | `keepout_escape` | 計画用地図にだけある進入禁止の領域 (`data/keepout/planning.yaml`。ウェアハウスの計画用地図の原点の周りの 2m 四方を進入禁止にしたもので、`tools/scripts/add_keepout_to_map.py` で作る。実際の世界には何もない) の中でスタートしても、自己位置が信頼できる (自己位置監視の状態が `NORMAL`) ので、BT のリカバリーの `EscapeKeepout` が領域の外の最も近い位置を始点に計画して領域から出て (`FindFreeStart` が SUCCESS)、ゴールへ到達する。自己位置監視が起動して状態を配信するまでは待つ。この段階が無いと、プランナが「始点が致死」で計画できず動けない |
+| `keepout_edge_escape` | 計画用地図の障害物の縁 (NavFn が通れない膨張の内接の帯) に、自己位置が跳ばずに入ったまま次のゴールへ向かっても、リカバリーの `EscapeKeepout` を使わず (`FindFreeStart` が SUCCESS にならない)、止まらずに縁から出る。シーケンサの index 0 で、ロボットのすぐ脇を進入禁止にした計画用地図 (`data/keepout_edge`。x 2〜7 m・y -4〜-0.6 m、`add_keepout_to_map.py` で作る) に差し替えて縁に入れる。自己位置は跳んでいないので、自己位置監視の `pose_continuous` が真のままで、`global_costmap` の `keepout_escape_layer` が縁の帯を下げる。差し替えの後、レイヤーが判断するまで (自己位置監視の次の状態まで) 待ってから次のゴールへ向かう (`data/keepout_edge_waypoints.yaml`) |
+| `keepout_edge_escape_queue_wait` | `keepout_edge_escape` と同じ状況を `queue_wait` モードで確かめる。`queue_wait` のリカバリーは待つだけなので、縁が下がらなければ到達しない |
+| `keepout_edge_untrusted` | `data/keepout_edge` の縁の中へ respawn する。respawn の `/initialpose` は自己位置の跳びなので、`keepout_escape_layer` は縁を下げず、リカバリーの `EscapeKeepout` が縁から出る (`FindFreeStart` が SUCCESS) |
 | `static_low_box_appears` | 走行中に正面へ低い箱 (高さ 0.2m) が出現しても、接触せずに止まるか避け、居座る箱を迂回して到達する |
 | `narrow_corridor_blocked` | 通れない幅 (0.5m) の狭い回廊へ経路を引かず、壁の外側を迂回して到達する。壁に接触しない (`obstacle_clearance`) |
 | `long_detour_rejected` | 計画用地図にだけある南北の長い壁 (`data/detour_wall/planning.yaml`。ウェアハウスの計画用地図の x=2〜3 を南端から北の棚の帯まで進入禁止にし、y=-1.25〜1.25 だけ通路として開けたもので、`tools/scripts/add_keepout_to_map.py` で作る) の通路を箱で塞ぐと、建物の反対側を回る約 50m の迂回路を `CommitPath` の遠回りの上限で棄却し、乗らずに待つ (「いまの活動」に `detour_rejected` が出る)。最初の引き直しで迂回路に乗らなかったあと、リカバリーを首振りまで何周かくり返すのを待ってから箱を除くと、通路を通って到達する。棄却した迂回路も planner_server が `/plan` に配信する (RViz の `Plan Candidate` で見える。Web UI と RViz の `Path` は採用した経路 `/navigation/committed_path` を出すので、迂回路は出ない)。計画用地図を `stack_args` で差し替えるので attach では使えない。物理的な壁だけではセンサで見えた範囲しか地図に載らず、経路が少しずつ延びるだけで棄却まで至らないため、壁は計画用地図に置く |
@@ -92,14 +95,14 @@ scenarios/
   同じシナリオが成功と失敗に分かれる (9 回中 3 回が失敗)。成功する回は RPP の `detected collision ahead` が 0 回で、失敗する回は同じ警告が連続し、
   リカバリー (spin → wait → backup) を繰り返して時間切れになる。コーンは底面が約 0.5m 角で、間隔 0.8m の隙間は約 0.3m しかなく、ロボットは通れない。
   内接半径が半幅より小さくなったため、プランナが通れない隙間へ経路を引き、RPP が実フットプリントで衝突と判定して進めなくなると考えられる (原因の切り分けは未実施)。
-  現地では、狭い通路を通るために `footprint_padding` を小さくしたので、ローカルコストマップ (RPP の衝突の確認) の余白は小さいまま、
-  グローバルコストマップ (プランナ) だけ余白を広げる案を検討する。そのときは、アンカー `&footprint_padding` の共有と、
-  `test_nav2_params_consistency.py` の共有の検査を分ける。判定は緩めず、タグ `known_issue` も付けない。
+  2026-12-03 に、ローカルコストマップ (RPP の衝突の確認) の余白は小さいまま、グローバルコストマップ (プランナ。NavFn) の余白を分けて、
+  内接半径を半幅にした ([mg_navigation](../../mg_navigation/doc/costmap_and_collision.md))。その前後で 5 回ずつ流し、どちらも 5 回とも成功した
+  (変更の前でも失敗は再現しなかった)。判定は緩めず、タグ `known_issue` も付けない。
 
-- **通れる幅の狭い回廊の通行 (`narrow_corridor_pass`、回帰テストにしていない)**: 幅 1.2m・長さ 4.4m の回廊 (出口以外に抜け道なし) の内側から
-  スタートすると、Smac Lattice が `no valid path found` で計画に失敗する (2 回中 2 回)。差動二輪用のプリミティブ (最小旋回半径 0.5m) では、
+- **通れる幅の狭い回廊の通行 (`narrow_corridor_pass`、回帰テストにしていない)**: グローバルプランナに Smac Lattice (`global_planner:=smac_lattice`) を選んだときの結果。
+  幅 1.2m・長さ 4.4m の回廊 (出口以外に抜け道なし) の内側からスタートすると、Smac Lattice が `no valid path found` で計画に失敗する (2 回中 2 回)。差動二輪用のプリミティブ (最小旋回半径 0.5m) では、
   幅 1.2m の回廊の中で向きを合わせられないと考えられる。回廊が単に脇にあるだけの配置では、コストの低い迂回が選ばれて回廊を通らない。
-  回廊の中の走行が必要な現場では、`global_planner:=navfn` に戻す、回廊を広げる、プリミティブを替える (最小旋回半径の小さいもの) の検討が必要。
+  Smac Lattice を使うなら、回廊を広げる、プリミティブを替える (最小旋回半径の小さいもの) の検討が必要。NavFn では計測していない。
   通れない幅の回廊 (`narrow_corridor_blocked`) は、迂回して到達できる。
 - **走行の途中・終了後に遠くへ再び respawn**: AMCL の watchdog / GNSS 初期化ノードが `/initialpose` を上書きして位置が狂う。
   原点以外への respawn も、開始時に収束しないことがある (地図の特徴が少ない)。GNSS 関連は範囲外。

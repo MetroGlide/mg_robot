@@ -28,6 +28,7 @@ from .plugins import ConfigError, build
 from .recovery import STANDARD_GENERATORS, STANDARD_SCORERS
 from .recovery.planner import GeneratorConfig, ObserveConfig, ScorerConfig, SelectionConfig
 from .residuals import ResidualConfig
+from .continuity import ContinuityConfig
 from .safety import SafetyConfig
 from .scan_buffer import ScanBufferConfig
 from .snapshot import HoldConfig
@@ -37,7 +38,8 @@ from .timeline import AlignmentConfig
 
 TOP_LEVEL_KEYS = {
     'version', 'period_sec', 'sources', 'timeline', 'detectors', 'enabled_detectors', 'fusion', 'trust',
-    'state_machine', 'recovery', 'anchors', 'safety', 'residuals', 'grace', 'external_reinit', 'events', 'output',
+    'state_machine', 'recovery', 'anchors', 'safety', 'continuity', 'residuals', 'grace', 'external_reinit', 'events',
+    'output',
     'profiles', 'gate', 'conduct', 'sensor_sets',
 }
 GATE_KEYS = {
@@ -115,6 +117,8 @@ class SupervisorConfig:
     actuators: List[Dict[str, Any]] = field(default_factory=list)
     anchors: Optional[AnchorConfig] = None
     safety: Optional[SafetyConfig] = None
+    # 姿勢の連続性 (直近の窓で跳んでいないか。状態の pose_continuous)
+    continuity: Optional[ContinuityConfig] = None
     residuals: Dict[str, ResidualConfig] = field(default_factory=dict)
     # AMCL 検証ゲート (推定器の姿勢を融合に入れる前に確かめる。gate.enabled のときだけ)。周期 gate_period_sec ごとに回し、
     # 判定・総合・状態遷移は period_sec ごとに回す
@@ -661,6 +665,12 @@ def parse_config(
     if merged.get('safety') is not None:
         safety = _parse_safety(_mapping(merged['safety'], 'safety'), sources)
 
+    continuity = None
+    if merged.get('continuity') is not None:
+        continuity = _dataclass_from(ContinuityConfig, _mapping(merged['continuity'], 'continuity'), 'continuity')
+        _source(sources, continuity.pose, SourceKind.POSE, 'continuity.pose')
+        _source(sources, continuity.motion, SourceKind.MOTION, 'continuity.motion')
+
     detectors = {name: _parse_detector(name, body, sources, anchors, safety)
                  for name, body in _mapping(merged.get('detectors'), 'detectors').items()}
     if 'enabled_detectors' in merged:
@@ -734,7 +744,7 @@ def parse_config(
         convergence=_detector_names(
             _names(recovery.get('convergence'), 'recovery.convergence'), detectors, 'recovery.convergence'),
         convergence_mode=_convergence_mode(recovery.get('convergence_mode', 'all')),
-        anchors=anchors, safety=safety, period_sec=period_sec, **recovery_parts,
+        anchors=anchors, safety=safety, continuity=continuity, period_sec=period_sec, **recovery_parts,
         gate=gate, gate_period_sec=gate_period_sec, manual_pose_topic=manual_pose_topic,
         conduct=_parse_conduct(_mapping(merged['conduct'], 'conduct')) if 'conduct' in merged else None,
         sensor_sets=sensor_sets,

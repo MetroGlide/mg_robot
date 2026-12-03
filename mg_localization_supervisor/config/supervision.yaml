@@ -259,6 +259,20 @@ safety:
   map: planning_map
   footprint: [[0.4, 0.25], [0.4, -0.25], [-0.2, -0.3], [-0.2, 0.3]]
 
+# 姿勢の連続性 (状態の pose_continuous): EKF の map->odom が、直近の窓の中の標本から変わっていないか。
+# 走行側 (global_costmap の keepout_escape_layer) は、計画用地図の障害物の縁に入った時点で連続なら、
+# 照合を待たずに縁から出る。跳んで入ったなら、照合で確かめるまで縁を下げない。
+# 窓は、縁に入った後に走行側が状態を読むまで (状態の周期と、コストマップの更新の周期) 跳びを覚えている長さにする。
+# しきい値は、正常な走行の変化 (tools/scripts/eval_pose_continuity.py) で決める。11/29 の実機の走行
+# (record_all_20261129_050829) では、窓 5 s で 0.5 m・0.2 rad を超えた周期は、走行中の約 4%
+# (小さくすると、正常な補正の後に縁へ入ったときも照合で止まる。大きくすると、跳んで入った自己位置を信じる)
+continuity:
+  pose: ekf
+  motion: odom
+  window_sec: 5.0
+  threshold_m: 0.5
+  threshold_rad: 0.2
+
 # 残差: 信頼できる周期に、GNSS と EKF の位置の差を残し、GNSS の自己申告の分散より実際の誤差が大きければ、
 # 分散にかける倍率を出す (出力部 variance_scale が配信し、GNSS のブリッジが /odom/gps の分散にかける)。
 # 地図と GNSS のずれは場所ごとに違うので、補正せずに信頼度だけを下げる。倍率が大きい状態が続くと、イベント residual_changed で

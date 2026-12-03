@@ -1,4 +1,4 @@
-# グローバルプランナ: Smac Lattice Planner (launch 引数 global_planner:=smac_lattice、既定)
+# グローバルプランナ: Smac Lattice Planner (launch 引数 global_planner:=smac_lattice)
 #
 # 点ロボットとして計画する NavFn と違い、グローバルコストマップの footprint 全体で衝突判定し、
 # 差動二輪の動き (前進・その場旋回) の経路を作る。通れない隙間へ経路を引いて RPP が詰まる問題を減らせる。
@@ -7,12 +7,13 @@
 #   planner_server の CPU: Smac Lattice 平均 6.7% / NavFn 平均 6.7% (1 コアに対する割合。差はほぼなし)、
 #   メモリ (RSS): 99MB / 93MB。1 回の計画が重くなるのは、経路がない・狭い場所のときで、
 #   その場合は max_planning_time (下記) まで CPU を使う。実機の CPU では、再計測すること。
+#   負荷を下げるときは、下記の「負荷を下げる」印のパラメータを調整する。
 #
-# 【実機で負荷が高いとき】
-#   1. 従来の NavFn に戻す: global_planner:=navfn (planner_navfn.yaml を読む)。
-#      NavFn に戻すときは、nav2_params.yaml の inflation_layer / footprint_padding の
-#      「NavFn に戻す場合」のコメントも参照すること。
-#   2. NavFn に戻さず負荷だけ下げる場合は、下記の「負荷を下げる」印のパラメータを調整する。
+# 【選ぶときの注意】
+#   nav2_params.yaml のグローバルコストマップの footprint_padding は、NavFn に合わせて内接半径を半幅にしている。
+#   Smac は footprint 全体で判定するので、この余白は要らず、通れる隙間を狭めるだけになる (ローカルと同じ値まで下げられる)。
+#   幅の狭い回廊の内側からでは、差動二輪のプリミティブで向きを合わせられず計画に失敗することがある
+#   (mg_scenario_test/scenarios/README.md の既知の問題)。
 planner_server:
   ros__parameters:
     GridBased:

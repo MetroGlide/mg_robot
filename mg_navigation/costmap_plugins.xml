@@ -1,0 +1,8 @@
+<library path="mg_costmap_plugins">
+  <class type="mg_navigation::costmap_plugins::KeepoutEscapeLayer" base_class_type="nav2_costmap_2d::Layer">
+    <description>
+      自己位置のずれでロボットの中心が計画用地図の障害物の縁に入ったとき、自己位置監視が跳んでいないと判定していれば、
+      縁の帯を通れる最大のコストに下げて、グローバルプランナが縁から出る経路を引けるようにする。
+    </description>
+  </class>
+</library>

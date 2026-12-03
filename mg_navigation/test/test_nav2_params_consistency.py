@@ -66,11 +66,43 @@ def test_rewritten_yaml_has_no_aliases():
     assert not re.search(r'[&*]id\d+', dumped)
 
 
-def test_footprint_and_padding_are_shared_by_both_costmaps(params):
+def test_footprint_is_shared_and_global_padding_is_not_smaller(params):
     local = params['local_costmap']['local_costmap']['ros__parameters']
     global_ = params['global_costmap']['global_costmap']['ros__parameters']
     assert local['footprint'] == global_['footprint']
-    assert local['footprint_padding'] == global_['footprint_padding']
+    # グローバルの余白は NavFn のために広げる。ローカルより狭いと、計画が RPP より通れる所を広く見る
+    assert global_['footprint_padding'] >= local['footprint_padding']
+
+
+def _padded_footprint(footprint, padding):
+    """nav2_costmap_2d::padFootprint と同じく、各頂点の座標を符号の向きに padding だけ広げる。"""
+    def pad(value):
+        return value + math.copysign(padding, value) if value != 0.0 else value
+    return [(pad(x), pad(y)) for x, y in footprint]
+
+
+def test_keepout_escape_layer_runs_after_inflation_only_in_the_global_costmap(params):
+    # 膨張の勾配は下げる前の地図で付ける。ローカル (センサだけ) には計画用地図の障害物がない
+    global_ = params['global_costmap']['global_costmap']['ros__parameters']
+    local = params['local_costmap']['local_costmap']['ros__parameters']
+    plugins = global_['plugins']
+    assert plugins[-1] == 'keepout_escape_layer'
+    assert plugins.index('inflation_layer') < plugins.index('keepout_escape_layer')
+    assert global_['keepout_escape_layer']['static_layer'] in plugins
+    assert 'keepout_escape_layer' not in local['plugins']
+
+
+def test_global_inscribed_radius_covers_the_half_width(params):
+    # NavFn は点ロボットとして計画し、フットプリントを内接半径でしか考えない。
+    # 内接半径が半幅より小さいと、車体より狭い隙間を通れると誤認して経路を引く
+    global_ = params['global_costmap']['global_costmap']['ros__parameters']
+    footprint = _padded_footprint(
+        yaml.safe_load(global_['footprint']), global_['footprint_padding'])
+    inscribed = min(
+        _distance_to_segment_line((0.0, 0.0), footprint[i], footprint[(i + 1) % len(footprint)])
+        for i in range(len(footprint)))
+    half_width = max(abs(y) for _, y in yaml.safe_load(global_['footprint']))
+    assert inscribed >= half_width - 1e-9
 
 
 def test_smoother_max_velocity_matches_cruise_speed(params):

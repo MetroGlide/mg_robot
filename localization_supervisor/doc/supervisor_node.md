@@ -44,6 +44,7 @@
 - `checks`: 有効な判定のインスタンスごとの状態・`score`・累積・記録用の値
 - `hold_requested`: 除外してから戻すまで、走行を止めてほしい
 - `footprint_in_lethal` / `lethal_depth_m`: 安全の信号 ([design.md](./design.md#安全の信号))。設定に `safety` が無いか、地図・姿勢が無いときは、`false` / `-1`
+- `pose_continuous`: 姿勢の連続性 ([design.md](./design.md#姿勢の連続性))。設定に `continuity` が無いか、判定できないときは `false`。診断の値にも出す
 
 ## 復旧
 

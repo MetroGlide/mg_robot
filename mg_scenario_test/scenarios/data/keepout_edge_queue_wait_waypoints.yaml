@@ -1,0 +1,23 @@
+# keepout_edge_waypoints.yaml と同じ動きを、queue_wait モード (リカバリーは待つだけ) で行う waypoint
+# (version 2.0、keepout_edge_escape_queue_wait)。index 0 に着いたら queue_wait に切り替えてから、計画用地図を差し替える。
+version: "2.0"
+defaults:
+  reach_tolerance: 0.5
+  through_tolerance: 1.5
+  is_through_point: false
+waypoints:
+  - index: 0
+    pose:
+      position: {x: 4.449, y: -0.5386, z: 0.0}
+      orientation: {x: 0.0, y: 0.0, z: -0.0029, w: 1.0}
+    on_reached_actions:
+      - type: set_navigation_mode
+        mode: queue_wait
+      - type: load_map
+        planning: /root/ros2_ws/install/mg_scenario_test/share/mg_scenario_test/scenarios/data/keepout_edge/planning.yaml
+      - type: wait
+        countdown_ms: 4000
+  - index: 1
+    pose:
+      position: {x: 9.977, y: 1.7435, z: 0.0}
+      orientation: {x: 0.0, y: 0.0, z: -0.4467, w: 0.8947}
