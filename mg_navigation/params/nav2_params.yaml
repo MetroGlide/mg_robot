@@ -230,13 +230,13 @@ local_costmap:
       height: 8
       resolution: 0.05
 
-      # footprint と footprint_padding は global_costmap と同じ値 (アンカーで共有する。スカラー専用)
+      # footprint は global_costmap と同じ値 (アンカーで共有する。スカラー専用)。footprint_padding は分ける。
       # 前側 (半幅 0.25m) を後側 (半幅 0.3m) より狭くした台形。原点は後端寄り (後端 0.2m)。
       # 膨張レイヤーの内接半径は「原点から最も近い辺までの距離 + footprint_padding」で、後端までの
-      # 0.2m で決まり半幅より小さい。点ロボットとして計画する NavFn に戻す場合は、車体より狭い隙間
-      # (例: 間隔 0.8m のコーン) へ経路を引くので、内接半径を半幅に合わせる padding (0.1) を検討する。
+      # 0.2m で決まる。ローカル (RPP の衝突の確かめ) は、狭い通路を通るために余白を小さくしている。
+      # グローバルの余白は、NavFn のために内接半径を半幅に合わせる (global_costmap のコメント)。
       footprint: &robot_footprint "[[0.4, 0.25], [0.4, -0.25], [-0.2, -0.3], [-0.2, 0.3]]"
-      footprint_padding: &footprint_padding 0.01
+      footprint_padding: 0.01
 
       plugins: [
           "top_obstacle_layer",
@@ -360,7 +360,13 @@ global_costmap:
       use_sim_time: False
 
       footprint: *robot_footprint
-      footprint_padding: *footprint_padding
+      # NavFn は点ロボットとして計画し、フットプリントを膨張の内接半径 (原点から最も近い辺 + この余白) でしか
+      # 考えない。内接半径を車体の半幅 (広い後側) 以上にして、車体より狭い隙間 (コーンの間など) を通れないセルにする。
+      # 小さいと、通れない隙間へ経路を引いて RPP が詰まる。大きいほど、ロボットの中心が計画用地図の占有から
+      # 内接半径以内に入って計画できない場面が増える。
+      # FindFreeStart の出口の判定も、この余白を含むフットプリントで行う。
+      # 変えるときは、tools/scripts/check_waypoint_clearance.py で、占有から内接半径以内のウェイポイントを確かめる。
+      footprint_padding: 0.1
 
       resolution: 0.05
       track_unknown_space: true

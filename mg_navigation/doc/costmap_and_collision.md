@@ -4,7 +4,7 @@ Nav2 の他の部分は [architecture.md](./architecture.md)。値は `params/na
 
 ## コストマップ
 
-`local_costmap` と `global_costmap` は、フットプリントと `footprint_padding` を共有する (アンカー `&robot_footprint`、`&footprint_padding`)。フットプリントの原点は車体の後端寄り。
+`local_costmap` と `global_costmap` は、フットプリントを共有する (アンカー `&robot_footprint`)。フットプリントの原点は車体の後端寄り。`footprint_padding` は分けていて、グローバルはローカル以上にする (下の `footprint_padding` と内接半径)。
 
 | | local_costmap | global_costmap |
 | :--- | :--- | :--- |
@@ -22,7 +22,9 @@ Nav2 の他の部分は [architecture.md](./architecture.md)。値は `params/na
   - **`voxel_decay`**: 錐台の外 (車体の横・後ろ・バンパー直前の死角) の障害物を覚えている時間。見えている範囲は錐台で消えるので、長くしても前方に跡は残らない。local では、低い物の手前で止まって物が死角に入ったときに、RPP が待つ間 (`failure_tolerance`) に忘れて「空いた」と判定し、接触しないよう、それより長くする。リカバリーの `ClearAndReplan` はローカルコストマップを全消去するので、死角の物はそこで忘れる (時間切れを延ばしても防げない)。長いほど、横や後ろを通った人の跡が残り、後退 (`BackUp`) の中止や経路の塞がりが起きやすい (首振りで見直すと錐台で消え、`ClearAndReplan` で全消去される)。global は、通り過ぎた低い物を引き直しの経路が通らないよう覚えておく
 - 深度カメラの `depth_voxel_layer`、`denoise_layer` は、定義だけが残り、`plugins` からは外れている。
 - `speed_filter` (`filters`) は、定義だけがあり、`filters` はコメントアウトされている。
-- **`footprint_padding` と内接半径**: 膨張レイヤーの内接半径は、フットプリントの原点から最も近い辺までの距離 (`footprint_padding` を含む) で決まる。このフットプリントは原点が後端寄りで、`footprint_padding` が小さいと内接半径は半幅より小さい。点ロボットとして計画するプランナ (NavFn) では、車体の幅より狭い隙間 (例: 間隔 0.8 m のコーン) が通れないセルにならず、通れると誤認して経路を引き、RPP が詰まって失敗する。NavFn を使うときは、余白で内接半径を半幅にして、通れない隙間を塞ぐ。
+- **`footprint_padding` と内接半径**: 膨張レイヤーの内接半径は、フットプリントの原点から最も近い辺までの距離 (`footprint_padding` を含む) で決まる。このフットプリントは原点が後端寄りで、`footprint_padding` が小さいと内接半径は半幅より小さい。点ロボットとして計画するプランナ (NavFn) では、車体の幅より狭い隙間 (例: 間隔 0.8 m のコーン) が通れないセルにならず、通れると誤認して経路を引き、RPP が詰まって失敗する。そこで、グローバルの余白で内接半径を半幅 (広い後側) 以上にして、通れない隙間を塞ぐ (`test_nav2_params_consistency.py` が検査する)。ローカル (RPP の衝突の確かめ) は、狭い通路を通るために余白を小さくしたままにする。
+  - グローバルの余白が大きいほど、ロボットの中心が計画用地図の占有から内接半径以内に入って計画できない場面 (自己位置のずれ) が増え、壁の近くに置いたウェイポイントへ経路が届かなくなる。余白を変えるときは、`tools/scripts/check_waypoint_clearance.py` で、占有から内接半径以内のウェイポイントを確かめる
+  - `FindFreeStart` は `global_costmap` のフットプリント (グローバルの余白を含む) で出口を判定し、`IsPathClear`・`IsPathBlocked` は `local_costmap` のフットプリントで判定する
 - 膨張の `cost_scaling_factor` は、RPP のコストによる減速と同じ値にする ([rpp_tuning.md](./rpp_tuning.md))。
 
 ## グローバルプランナ
