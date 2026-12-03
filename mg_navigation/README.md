@@ -49,7 +49,7 @@ AMCL の初期化・入/切の調停・自己位置監視ノードは [mg_locali
 
 ## 速度の上限の調停 (speed_limit_arbiter)
 
-controller_server の速度の上限 (`speed_limit_topic`、`nav2_msgs/SpeedLimit`) に複数の要求元が直接出すと、互いに上書きする。そこで、要求元ごとのトピック (`<input_prefix>/<要求元>`) で受け、上限のある要求元のうち最も小さい値を出す (`params/speed_limit_arbiter.yaml`。`bringup.launch.py` が `use_navigation` のとき起動する)。
+controller_server の速度の上限 (`speed_limit_topic`、`nav2_msgs/SpeedLimit`) に複数の要求元が直接出すと、互いに上書きする。そこで、要求元ごとのトピック (`<input_prefix>/<要求元>`) で受け、上限のある要求元のうち最も小さい値を出す (`params/speed_limit_arbiter.yaml`。controller_server と同じ `navigation_launch.py` が起動する)。
 
 | 要求元 | 出すもの |
 | :--- | :--- |

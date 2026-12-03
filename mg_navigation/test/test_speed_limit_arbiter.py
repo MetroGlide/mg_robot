@@ -61,3 +61,18 @@ def test_topics_connect_the_requesters_the_arbiter_and_the_controller():
     with open(os.path.join(ROOT, 'mg_waypoint_navigation', 'mg_waypoint_navigation', 'waypoint_sequencer',
                            'speed_limit.py')) as f:
         assert f'"speed_limit_topic", "{prefix}/waypoint"' in f.read()
+
+
+def test_every_launch_that_starts_the_controller_also_starts_the_arbiter():
+    """controller_server を起動する launch は、調停も起動する (起動しないと、要求元の上限が届かない)。"""
+    launch_dir = os.path.join(ROOT, 'mg_navigation', 'launch')
+    starting = []
+    for name in sorted(os.listdir(launch_dir)):
+        if not name.endswith('.py'):
+            continue
+        with open(os.path.join(launch_dir, name)) as f:
+            text = f.read()
+        if "executable='controller_server'" in text or "plugin='nav2_controller::ControllerServer'" in text:
+            starting.append(name)
+            assert "executable='speed_limit_arbiter_node.py'" in text, name
+    assert 'navigation_launch.py' in starting
