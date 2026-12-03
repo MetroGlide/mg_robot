@@ -23,6 +23,7 @@
 | GNSS の再採用待機 | `gnss_probation_*`、`gnss_hold_after_distrust` | 申告の精度が急に良くなった GNSS や、除外を解いた GNSS を、しばらく、または検証済み姿勢と合うまで使わない |
 | 停止要求 | `hold`、`hold_requested` | 走行を止めてほしいという要求 |
 | スキャン途絶 | `gate_scan_stale`、`max_scan_age_sec` | 最新のスキャンが古く、地図照合をしない間 |
+| 推定器の休止 | `suspension`、`GateState.SUSPENDED`、`suspended_by` | 走行の手順 (ウェイポイントの `amcl_off` など) が推定器を意図して止めている間。推定器とスキャンの判定を外し、地図照合も姿勢補正もしない。やめたら照合で確かめてから推定器を戻す |
 | センサ構成 | `sensor_sets` | LiDAR なしなど、欠けたセンサに応じた構成 |
 | 出力部 | `actuators` | 外部のノードに指示を出す部品 |
 | 走行制約 | `conduct` | 自己位置状況と危険度から、減速するかを決める |

@@ -14,6 +14,8 @@
     external_reinit.topics: 今のプロファイルのトピックに届いたら、人による上書きとして、状態を NORMAL に戻して
                             猶予を置く (どのプロファイルのトピックも購読しておく。AMCL 検証ゲートがあるときは購読しない)
     gate.manual_pose_topic: 手動の初期姿勢 (AMCL 検証ゲートがあるとき。AMCL 検証ゲートがその周りを照合してから補正する)
+    suspension.topic: ゲートの調停ノードの状態 (GateState)。suspension.requesters のどれかが閉じている間を、
+                      推定器を外から止めている間として、次の周期に中核へ渡す
   出力
     output.status_topic (LocalizationStatus)、診断 output.diagnostic_name、イベント (events.sink)
 """
@@ -25,7 +27,7 @@ import rclpy
 import tf2_ros
 from diagnostic_updater import Updater
 from geometry_msgs.msg import PoseWithCovarianceStamped
-from localization_supervisor_msgs.msg import LocalizationStatus
+from localization_supervisor_msgs.msg import GateState, LocalizationStatus
 from localization_supervisor_msgs.srv import RequestVerify, SetProfile
 from rcl_interfaces.msg import SetParametersResult
 from rclpy.executors import ExternalShutdownException
@@ -38,6 +40,7 @@ from ..core.map_match import MapMatcher, MatchDecision
 from ..core.motion_gate import MatchRequest, run_match
 from ..core.status import StatusView, status_view
 from ..core.supervisor import Supervisor, make_store
+from ..core.suspension import suspended_by
 from .adapters import build_adapters
 from .adapters.standard import pose_from_msg
 from .actuators import build_actuators
@@ -134,6 +137,10 @@ class LocalizationSupervisorNode(Node):
         self._matcher = MapMatcher(config.gate.map_match) if config.gate is not None else None
         if config.gate is not None and config.manual_pose_topic:
             self.create_subscription(PoseWithCovarianceStamped, config.manual_pose_topic, self._on_manual, 10)
+        # 推定器を外から止めている要求元 (周期の処理で中核へ渡す)
+        self._suspended_by = []
+        if config.suspension is not None:
+            self.create_subscription(GateState, config.suspension.topic, self._on_gate_state, _QOS['latched'])
 
         output = config.output
         self._status_pub = self.create_publisher(LocalizationStatus, output.status_topic, 10)
@@ -190,6 +197,9 @@ class LocalizationSupervisorNode(Node):
                           accepted=response.accepted, id=response.id)
         return response
 
+    def _on_gate_state(self, msg: GateState) -> None:
+        self._suspended_by = suspended_by(msg.holders, self._config.suspension)
+
     def _on_manual(self, msg: PoseWithCovarianceStamped) -> None:
         with self._lock:
             self._manual = pose_from_msg(msg.pose.pose)
@@ -209,6 +219,7 @@ class LocalizationSupervisorNode(Node):
             match, self._match = self._match, None
             manual, self._manual = self._manual, None
             match_ms = self._match_ms
+        self._supervisor.set_suspension(now, self._suspended_by)
         if manual is not None:
             self._supervisor.manual_pose(manual)
         result = self._supervisor.step(self._store.snapshot(now), match)

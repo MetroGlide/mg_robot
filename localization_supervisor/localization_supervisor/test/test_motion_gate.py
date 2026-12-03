@@ -857,3 +857,109 @@ def _raw():
         'gate': {'estimator': 'amcl', 'fused': 'ekf', 'motion': 'odom', 'reference': 'map_scan'},
         'closers': {'j': {'type': 'pose_jump', 'sources': {'pose': 'amcl', 'motion': 'odom'}}},
     }
+
+
+def test_suspended_gate_neither_matches_nor_resets_and_keeps_the_estimator_out():
+    """推定器を外から止めている間は、推定器が跳んでも閉じず、照合も補正も止める要求もしない。推定器は融合に入れない。"""
+    sim = _confirmed(confirm_distance_m=1000.0)
+    sim.gate.suspend('waypoint')
+    matches = len(sim.events('map_match'))
+    sim.amcl_offset = (3.0, 1.0, 0.5)
+    steps = sim.run(6.0)
+    assert all(s.state == GateState.SUSPENDED and not s.gate_open and not s.hold for s in steps)
+    assert all(s.reset is None and not s.closing for s in steps)
+    assert len(sim.events('map_match')) == matches
+    assert [e.fields['by'] for e in sim.events('gate_suspended')] == ['waypoint']
+    assert gate_status_view(steps[-1], sim.config.gate, '').state == State.NORMAL
+
+
+def test_verify_request_while_suspended_is_undecided():
+    sim = _confirmed(confirm_distance_m=1000.0)
+    sim.gate.suspend('waypoint')
+    number = sim.gate.request_verify(sim.t)
+    assert _verified(sim, 0.4) == [(number, 'undecided')]
+
+
+def test_suspend_returns_a_pending_verify_request_as_undecided():
+    sim = _confirmed(confirm_distance_m=1000.0)
+    number = sim.gate.request_verify(sim.t)
+    sim.gate.suspend('waypoint')
+    assert _verified(sim, 0.4) == [(number, 'undecided')]
+
+
+def test_manual_pose_while_suspended_is_ignored():
+    sim = _confirmed(confirm_distance_m=1000.0)
+    sim.gate.suspend('waypoint')
+    sim.gate.manual_pose(sim.true)
+    sim.run(2.0)
+    assert sim.events('manual_pose_ignored') and not sim.events('manual_pose')
+    assert not sim.events('pose_reset')
+
+
+def test_resume_relocates_a_drifted_estimator_and_reports_the_result_as_a_verify():
+    """やめたら、閉じたまま照合し、ずれた推定器と融合の結果を補正してから開ける。決着は検証要求の番号と結果で出す。
+    (止める要求を出さない設定なので、大きい補正も走りながらその場でかける)"""
+    sim = _confirmed(confirm_distance_m=1000.0, hold_enabled=False)
+    sim.gate.suspend('waypoint')
+    sim.run(4.0)
+    sim.amcl_offset = (2.0, 0.5, 0.3)
+    sim.ekf_offset = (0.4, 0.2, 0.05)
+    sim.run(1.0)
+    sim.gate.resume(sim.t)
+    step = sim.step()
+    assert step.state == GateState.CLOSED and not step.gate_open
+    number = sim.events('gate_resumed')[0].fields['verify_id']
+    assert _verified(sim, 4.0) == [(number, 'relocated')]
+    assert [e.fields['reason'] for e in sim.events('map_match')][-1] == 'resume'
+    assert sim.events('pose_reset')[-1].fields['targets'] == 'all'
+    assert sim.gate.state == GateState.OPEN and sim.gate.last_verify == (number, 'relocated')
+    dpos, dyaw = _error(sim)
+    assert dpos < 0.3 and dyaw < 0.1
+
+
+def test_resume_with_a_correct_estimator_is_confirmed_without_reset():
+    sim = _confirmed(confirm_distance_m=1000.0)
+    sim.gate.suspend('waypoint')
+    sim.run(2.0)
+    sim.gate.resume(sim.t)
+    verified = _verified(sim, 3.0)
+    number = sim.events('gate_resumed')[0].fields['verify_id']
+    assert verified == [(number, 'confirmed')]
+    assert not sim.events('pose_reset')
+    assert sim.gate.state == GateState.OPEN
+
+
+def test_resume_that_cannot_decide_keeps_the_gate_closed_and_retries():
+    sim = _confirmed(confirm_distance_m=1000.0)
+    sim.gate.suspend('waypoint')
+    sim.run(1.0)
+    decide = sim.matcher.decide
+    sim.matcher.decide = lambda *args: MatchDecision(None, None, 'ambiguous')
+    sim.gate.resume(sim.t)
+    assert _verified(sim, 5.0) == []
+    assert sim.gate.state == GateState.CLOSED
+    assert len([e for e in sim.events('map_match') if e.fields['reason'] == 'resume']) >= 2
+    sim.matcher.decide = decide
+    number = sim.events('gate_resumed')[0].fields['verify_id']
+    assert _verified(sim, 3.0) == [(number, 'confirmed')]
+
+
+def test_suspend_again_before_the_resume_is_decided_is_undecided():
+    sim = _confirmed(confirm_distance_m=1000.0)
+    sim.gate.suspend('waypoint')
+    sim.run(1.0)
+    sim.matcher.decide = lambda *args: MatchDecision(None, None, 'ambiguous')
+    sim.gate.resume(sim.t)
+    sim.run(1.0)
+    sim.gate.suspend('waypoint')
+    number = sim.events('gate_resumed')[0].fields['verify_id']
+    assert _verified(sim, 0.4)[-1] == (number, 'undecided')
+    assert sim.gate.state == GateState.SUSPENDED
+
+
+def test_force_close_while_suspended_does_nothing():
+    sim = _confirmed(confirm_distance_m=1000.0)
+    sim.gate.suspend('waypoint')
+    sim.gate.force_close(sim.t, 'supervisor')
+    sim.run(1.0)
+    assert sim.gate.state == GateState.SUSPENDED and not sim.events('gate_closed')

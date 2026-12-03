@@ -26,6 +26,7 @@ def to_message(view: StatusView, stamp) -> LocalizationStatus:
     msg.clearance_m = float(view.clearance_m)
     msg.speed_limit = float(view.speed_limit)
     msg.sensor_set = view.sensor_set
+    msg.suspended_by = list(view.suspended_by)
     msg.verify_id = int(view.verify_id)
     msg.verify_result = view.verify_result
     msg.profile = view.profile
