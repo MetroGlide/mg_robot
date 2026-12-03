@@ -20,7 +20,7 @@ compose のサービス (`make slam`、`make navigation` など) は、ここの
 ## 起動引数
 
 引数の既定に環境変数 (`SIMULATION`、`USE_RVIZ`、`MAP_PATH`、`WAYPOINT_PATH`) を使うものがある ([doc/environment.md](../doc/environment.md))。
-`OPTS` で渡す: `make navigation OPTS="use_ekf:=false global_planner:=navfn"`。
+`OPTS` で渡す: `make navigation OPTS="use_ekf:=false global_planner:=smac_lattice"`。
 引数の一覧と説明は `ros2 launch mg_bringup <ファイル> -s` でも確認できる。ここには名前と意味だけを書く (既定値は launch が正)。
 
 ### bringup_common
@@ -45,7 +45,7 @@ compose のサービス (`make slam`、`make navigation` など) は、ここの
 | `waypoints_load_path` | ウェイポイントのファイル |
 | `rviz` | RViz2 を起動するか |
 | `record_bag` | rosbag を収録するか |
-| `global_planner` | グローバルプランナ (`smac_lattice` / `navfn`) |
+| `global_planner` | グローバルプランナ (`navfn` / `smac_lattice`) |
 | `use_ekf` | EKF を起動するか |
 | `ekf_params_file` | `mg_drivers/params` のファイル名または絶対パス |
 | `ekf_odom_topic` | EKF の出力トピック |

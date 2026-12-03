@@ -60,7 +60,7 @@ AMCL の初期化・入/切の調停・自己位置監視ノードは [mg_locali
 | `localization_map` | 測位用の地図 (`mg_bringup` から渡される) |
 | `planning_map` | 計画用の地図 (同上) |
 | `params_file` | Nav2 (AMCL を含む) のパラメータ (`mg_bringup` では `nav2_params_file`) |
-| `global_planner` | プランナの選択: `smac_lattice` / `navfn` |
+| `global_planner` | プランナの選択: `navfn` / `smac_lattice` |
 | `use_navigation` | `false` で、`map_server` と AMCL などの自己位置推定だけを起動する (rosbag の再生評価用) |
 | `use_waypoints_follower` | ウェイポイントシーケンサの起動 (`use_navigation` も `true` のとき) |
 | `waypoints_load_path` | ウェイポイントのファイル |
@@ -93,7 +93,7 @@ AMCL の初期化・入/切の調停・自己位置監視ノードは [mg_locali
 
 ```bash
 make navigation                               # 自己位置推定 + Nav2 + ウェイポイントシーケンサ
-make navigation OPTS="localization_supervisor:=true global_planner:=navfn"
+make navigation OPTS="localization_supervisor:=true global_planner:=smac_lattice"
 make rviz2-navigation                         # (別端末) RViz2
 ```
 

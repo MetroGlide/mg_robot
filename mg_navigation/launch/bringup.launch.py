@@ -82,10 +82,9 @@ def generate_launch_description():
     )
     record_bag_arg = launch_argument_creator.create(
         'record_bag', default="false")
-    # グローバルプランナ: params/planner_<名前>.yaml を読み込む (smac_lattice | navfn)。
-    # 実機で計画の負荷が高い場合は global_planner:=navfn で従来の NavFn に戻せる。
+    # グローバルプランナ: params/planner_<名前>.yaml を読み込む (navfn | smac_lattice)。
     global_planner_arg = launch_argument_creator.create(
-        'global_planner', default="smac_lattice")
+        'global_planner', default="navfn")
 
     localization_map_yamL_file_arg = launch_argument_creator.create(
         'localization_map', default=os.path.join(pkg_dir, 'map', 'map.yaml'))

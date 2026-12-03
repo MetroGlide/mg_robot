@@ -22,8 +22,7 @@ Nav2 の他の部分は [architecture.md](./architecture.md)。値は `params/na
   - **`voxel_decay`**: 錐台の外 (車体の横・後ろ・バンパー直前の死角) の障害物を覚えている時間。見えている範囲は錐台で消えるので、長くしても前方に跡は残らない。local では、低い物の手前で止まって物が死角に入ったときに、RPP が待つ間 (`failure_tolerance`) に忘れて「空いた」と判定し、接触しないよう、それより長くする。リカバリーの `ClearAndReplan` はローカルコストマップを全消去するので、死角の物はそこで忘れる (時間切れを延ばしても防げない)。長いほど、横や後ろを通った人の跡が残り、後退 (`BackUp`) の中止や経路の塞がりが起きやすい (首振りで見直すと錐台で消え、`ClearAndReplan` で全消去される)。global は、通り過ぎた低い物を引き直しの経路が通らないよう覚えておく
 - 深度カメラの `depth_voxel_layer`、`denoise_layer` は、定義だけが残り、`plugins` からは外れている。
 - `speed_filter` (`filters`) は、定義だけがあり、`filters` はコメントアウトされている。
-- **`footprint_padding` と内接半径**: 膨張レイヤーの内接半径は、フットプリントの原点から最も近い辺までの距離 (`footprint_padding` を含む) で決まる。このフットプリントは原点が後端寄りで、`footprint_padding` が小さいと内接半径は半幅より小さい。点ロボットとして計画するプランナ (NavFn) では、車体の幅より狭い隙間 (例: 間隔 0.8 m のコーン) が致死扱いにならず、通れると誤認して経路を引き、RPP が詰まって失敗する。NavFn を使うときは、余白で内接半径を半幅にして、通れない隙間を塞ぐ。
-- Smac から NavFn に戻すときは、`inflation_radius` と `cost_scaling_factor` と、この余白も確認する (`planner_navfn.yaml` のコメント)。
+- **`footprint_padding` と内接半径**: 膨張レイヤーの内接半径は、フットプリントの原点から最も近い辺までの距離 (`footprint_padding` を含む) で決まる。このフットプリントは原点が後端寄りで、`footprint_padding` が小さいと内接半径は半幅より小さい。点ロボットとして計画するプランナ (NavFn) では、車体の幅より狭い隙間 (例: 間隔 0.8 m のコーン) が通れないセルにならず、通れると誤認して経路を引き、RPP が詰まって失敗する。NavFn を使うときは、余白で内接半径を半幅にして、通れない隙間を塞ぐ。
 - 膨張の `cost_scaling_factor` は、RPP のコストによる減速と同じ値にする ([rpp_tuning.md](./rpp_tuning.md))。
 
 ## グローバルプランナ
@@ -32,10 +31,12 @@ Nav2 の他の部分は [architecture.md](./architecture.md)。値は `params/na
 
 | 名前 | ファイル | 特徴 |
 | :--- | :--- | :--- |
+| `navfn` | `planner_navfn.yaml` | 点ロボットとして、セルのコストで計画する。計算負荷が小さい |
 | `smac_lattice` | `planner_smac_lattice.yaml` | フットプリント全体で衝突を判定し、差動二輪の動き (前進・その場旋回) の経路を作る。Gazebo での計測では、CPU は NavFn とほぼ同じ (計画が重くなるのは、経路がない・狭い場所のとき) |
-| `navfn` | `planner_navfn.yaml` | 点ロボットとして計画する (従来)。計算負荷が小さい |
 
-実機で計画の負荷が高いときは、`global_planner:=navfn` で戻せる。`navfn` を使うときは、`nav2_params.yaml` の `footprint_padding` と `inflation_layer` の値を、上の理由で確認する。
+**NavFn の判定**: コストマップの 253 (膨張の内接の帯) と 254 (致死) を通れないセルとして扱い、それ以下のセルはコストに比例した重みで通る。フットプリントは内接半径でしか考えないので、車体より狭い隙間を塞ぐには、余白で内接半径を半幅にする (上の `footprint_padding` と内接半径)。始点のセルは空きとして扱うが、周りが通れないセルなら出られない。つまり、ロボットの中心が致死から内接半径以内にあると、計画に失敗する (RPP・`FindFreeStart` の「フットプリントの外周が致死にかかるか」とは基準が違う)。
+
+**Smac を選ぶとき**: フットプリント全体で判定するので、NavFn のための余白は要らず、通れる隙間を狭めるだけになる。`planner_smac_lattice.yaml` のコメントを確かめる。
 
 ## 衝突の防止 (`collision_monitor`)
 

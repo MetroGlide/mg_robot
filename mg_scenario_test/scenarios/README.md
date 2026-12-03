@@ -96,10 +96,10 @@ scenarios/
   グローバルコストマップ (プランナ) だけ余白を広げる案を検討する。そのときは、アンカー `&footprint_padding` の共有と、
   `test_nav2_params_consistency.py` の共有の検査を分ける。判定は緩めず、タグ `known_issue` も付けない。
 
-- **通れる幅の狭い回廊の通行 (`narrow_corridor_pass`、回帰テストにしていない)**: 幅 1.2m・長さ 4.4m の回廊 (出口以外に抜け道なし) の内側から
-  スタートすると、Smac Lattice が `no valid path found` で計画に失敗する (2 回中 2 回)。差動二輪用のプリミティブ (最小旋回半径 0.5m) では、
+- **通れる幅の狭い回廊の通行 (`narrow_corridor_pass`、回帰テストにしていない)**: グローバルプランナに Smac Lattice (`global_planner:=smac_lattice`) を選んだときの結果。
+  幅 1.2m・長さ 4.4m の回廊 (出口以外に抜け道なし) の内側からスタートすると、Smac Lattice が `no valid path found` で計画に失敗する (2 回中 2 回)。差動二輪用のプリミティブ (最小旋回半径 0.5m) では、
   幅 1.2m の回廊の中で向きを合わせられないと考えられる。回廊が単に脇にあるだけの配置では、コストの低い迂回が選ばれて回廊を通らない。
-  回廊の中の走行が必要な現場では、`global_planner:=navfn` に戻す、回廊を広げる、プリミティブを替える (最小旋回半径の小さいもの) の検討が必要。
+  Smac Lattice を使うなら、回廊を広げる、プリミティブを替える (最小旋回半径の小さいもの) の検討が必要。NavFn では計測していない。
   通れない幅の回廊 (`narrow_corridor_blocked`) は、迂回して到達できる。
 - **走行の途中・終了後に遠くへ再び respawn**: AMCL の watchdog / GNSS 初期化ノードが `/initialpose` を上書きして位置が狂う。
   原点以外への respawn も、開始時に収束しないことがある (地図の特徴が少ない)。GNSS 関連は範囲外。
