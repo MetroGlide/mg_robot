@@ -18,6 +18,8 @@ INITIALIZER_DELAY_SEC = 10.0
 SUPERVISOR_DELAY_SEC = 12.0
 # 手動の初期姿勢の専用トピック (Web UI が送る。自己位置監視の設定 supervision.yaml の gate.manual_pose_topic と同じ)
 MANUAL_POSE_TOPIC = '/localization/manual_initial_pose'
+# 照合しない手動の初期姿勢の専用トピック (gate.manual_pose_as_given_topic と同じ。初期化ノードも購読する)
+MANUAL_POSE_AS_GIVEN_TOPIC = '/localization/manual_initial_pose_as_given'
 
 
 def generate_launch_description():
@@ -76,7 +78,8 @@ def generate_launch_description():
                 name='gnss_amcl_initializer_node',
                 output='screen',
                 parameters=[os.path.join(config_dir, 'initializer.yaml'),
-                            {'use_sim_time': sim_time}],
+                            {'manual_pose_as_given_topic': MANUAL_POSE_AS_GIVEN_TOPIC,
+                             'use_sim_time': sim_time}],
             )]))
         if flag(use_supervisor):
             actions.append(TimerAction(period=SUPERVISOR_DELAY_SEC, actions=[Node(
@@ -99,8 +102,8 @@ def generate_launch_description():
                 executable='manual_pose_relay_node.py',
                 name='manual_pose_relay',
                 output='screen',
-                parameters=[{'input_topic': MANUAL_POSE_TOPIC, 'output_topic': '/initialpose',
-                             'use_sim_time': sim_time}],
+                parameters=[{'input_topics': [MANUAL_POSE_TOPIC, MANUAL_POSE_AS_GIVEN_TOPIC],
+                             'output_topic': '/initialpose', 'use_sim_time': sim_time}],
             ))
         return actions
 

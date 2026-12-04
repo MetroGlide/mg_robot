@@ -102,14 +102,16 @@ def test_gate_manual_search_range_is_within_the_match_cap():
 
 
 def test_gate_manual_pose_topic_matches_the_launch_relay_and_the_web_ui():
-    topic = load_config(SUPERVISION).with_gate(True).manual_pose_topic
+    config = load_config(SUPERVISION).with_gate(True)
     tree = ast.parse((PACKAGE_DIR / 'launch' / 'supervisor.launch.py').read_text(encoding='utf-8'))
     values = {node.targets[0].id: node.value.value for node in tree.body
               if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant)}
-    assert values['MANUAL_POSE_TOPIC'] == topic
+    assert values['MANUAL_POSE_TOPIC'] == config.manual_pose_topic
+    assert values['MANUAL_POSE_AS_GIVEN_TOPIC'] == config.manual_pose_as_given_topic
     topics = (REPO_DIR / 'mg_ui' / 'mg_web_ui' / 'frontend' / 'src' / 'ros' / 'topics.ts').read_text(
         encoding='utf-8')
-    assert f"'{topic}'" in topics
+    for topic in (config.manual_pose_topic, config.manual_pose_as_given_topic):
+        assert f"'{topic}'" in topics
 
 
 def test_gate_resetter_roles_send_amcl_and_ekf():

@@ -299,6 +299,8 @@ class GNSSAMCLInitializer(Node):
         self.declare_parameter('external_search_yaw_rad', 0.5)
         # 外から与えられた初期姿勢に従うのは、起動してからこれだけ動くまで [m] (スタート地点で与える想定)
         self.declare_parameter('external_accept_distance_m', 1.0)
+        # 照合しない手動の初期姿勢のトピック (中継が同じメッセージを /initialpose へ送る)
+        self.declare_parameter('manual_pose_as_given_topic', '/localization/manual_initial_pose_as_given')
         self.verify_by_scan = self.get_parameter('verify_by_scan').value
         self.verify_config = InitialSearchConfig()
         for key, default in vars(InitialSearchConfig()).items():
@@ -356,13 +358,17 @@ class GNSSAMCLInitializer(Node):
         self.attempts = InitAttempts(self.get_parameter('verify_retry_distance_m').value)
         self._lock = threading.Lock()
         self._busy = False
-        self._own_stamps = set()
+        # 照合しない /initialpose の時刻 (自分が送ったものと、照合しない手動の初期姿勢)
+        self._unchecked_stamps = set()
         self._external_timer = None
         self._odom_at_start: Optional[Pose2] = None
         if self.verify_by_scan:
             # 外から与えられた /initialpose に従い、確かめる
             self.create_subscription(
                 PoseWithCovarianceStamped, self.initialpose_topic, self._on_initialpose, 10)
+            self.create_subscription(
+                PoseWithCovarianceStamped, self.get_parameter('manual_pose_as_given_topic').value,
+                self._on_manual_as_given, 10)
             latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL,
                                  reliability=ReliabilityPolicy.RELIABLE)
             self.create_subscription(
@@ -473,7 +479,7 @@ class GNSSAMCLInitializer(Node):
 
         起動してから external_accept_distance_m 動いた後に来る初期姿勢 (走行中の自己位置監視の復旧など) には関わらない。
         """
-        if (msg.header.stamp.sec, msg.header.stamp.nanosec) in self._own_stamps:
+        if (msg.header.stamp.sec, msg.header.stamp.nanosec) in self._unchecked_stamps:
             return
         moved = self._moved_since_start()
         if moved > self.get_parameter('external_accept_distance_m').value:
@@ -483,11 +489,25 @@ class GNSSAMCLInitializer(Node):
         yaw = yaw_from_quaternion(msg.pose.pose.orientation)
         self._events.info('localization.initial_pose_external', x=round(msg.pose.pose.position.x, 3),
                           y=round(msg.pose.pose.position.y, 3), yaw=round(yaw, 3))
+        self._cancel_external_check()
+        self._external_timer = self.create_timer(
+            self.get_parameter('external_check_delay_sec').value, self._on_external_timer)
+
+    def _on_manual_as_given(self, msg: PoseWithCovarianceStamped) -> None:
+        """照合しない手動の初期姿勢。GNSS による初期化と照合をやめ、与えられた姿勢のままにする。
+
+        中継が送る /initialpose とどちらが先に届いても、照合しない。
+        """
+        self._unchecked_stamps.add((msg.header.stamp.sec, msg.header.stamp.nanosec))
+        with self._lock:
+            self.attempts.take_external()
+            self._cancel_external_check()
+
+    def _cancel_external_check(self) -> None:
         if self._external_timer is not None:
             self._external_timer.cancel()
             self.destroy_timer(self._external_timer)
-        self._external_timer = self.create_timer(
-            self.get_parameter('external_check_delay_sec').value, self._on_external_timer)
+            self._external_timer = None
 
     def _moved_since_start(self) -> float:
         """起動してから (最初にオドメトリを読めてから) 動いた距離。読めなければ 0。"""
@@ -500,12 +520,14 @@ class GNSSAMCLInitializer(Node):
 
     def _on_external_timer(self) -> None:
         self._external_timer.cancel()
-        threading.Thread(target=self._check_external, args=(self._scan,), daemon=True).start()
+        threading.Thread(
+            target=self._check_external, args=(self._scan, self._external_timer), daemon=True).start()
 
-    def _check_external(self, scan: Optional[LaserScan]) -> None:
+    def _check_external(self, scan: Optional[LaserScan], timer) -> None:
         """外から与えられた姿勢 (今の map -> base) の周りを狭く照合し、はっきり違えば合った姿勢へ直す。
 
         合わない・判定保留ときは、与えられた姿勢のままにする (GNSS で上書きしない)。
+        照合の間に別の姿勢が与えられたら (timer が今のものでなければ)、直さない。
         """
         center = self._map_pose(scan)
         if center is None:
@@ -522,7 +544,9 @@ class GNSSAMCLInitializer(Node):
         if corrected:
             pose, stamp = self._propagated(result.pose, scan)
             with self._lock:
-                self._publish_initial_pose(self._pose_msg(pose, stamp, result.std_m, result.std_yaw_rad))
+                corrected = self._external_timer is timer
+                if corrected:
+                    self._publish_initial_pose(self._pose_msg(pose, stamp, result.std_m, result.std_yaw_rad))
         fields = {}
         gnss = self.latest_valid_odom
         if gnss is not None:
@@ -575,7 +599,7 @@ class GNSSAMCLInitializer(Node):
 
         EKF の初期共分散は大きいため、EKF にも送らないと AMCL の初期値 (原点) に引かれる。
         """
-        self._own_stamps.add((msg.header.stamp.sec, msg.header.stamp.nanosec))
+        self._unchecked_stamps.add((msg.header.stamp.sec, msg.header.stamp.nanosec))
         self.initialpose_pub.publish(msg)
         if self.publish_set_pose:
             self.set_pose_pub.publish(msg)

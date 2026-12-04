@@ -34,7 +34,7 @@ EKF は map→odom を、最後に取り込んだ測定の時刻に `transform_t
 | `gnss_amcl_initializer_node` | 起動時 (と再初期化の要求時) に、精度の良い `/odom/gps` から `/initialpose` (AMCL) と `/set_pose` (EKF) を出して初期化する。`config/initializer.yaml` の `verify_by_scan` が `true` なら、走りながら GNSS の周りをスキャンと地図で照合し、合った姿勢で決める。外から `/initialpose` を与えられたら、それに従う ([mg_localization_supervisor](../../mg_localization_supervisor/README.md#gnss_amcl_initializer_node)) |
 | `amcl_watchdog_node` | AMCL の共分散が大きい状態が続いたら、`gnss_amcl_initializer_node` に再初期化を要求する ([下記](#amcl_watchdog_node)) |
 | `localization_supervisor_node` | AMCL・GNSS・EKF・スキャンと地図を、設定で組み合わせた判定で見比べ、自己位置のずれを検知して、除外・再初期化で復旧する(既定の監視)。計画用地図の障害物に入っているかも出す ([localization_supervisor](../../localization_supervisor/doc/supervisor_node.md)、このロボットでの設定は [mg_localization_supervisor](../../mg_localization_supervisor/README.md#自己位置監視ノード-localization_supervisor_node)) |
-| `manual_pose_relay` | 自己位置監視ノードの中の AMCL 検証ゲートがないとき、Web UI の手動の初期姿勢 (`/localization/manual_initial_pose`) を、そのまま `/initialpose` へ送る ([手動の初期姿勢](#手動の初期姿勢)) |
+| `manual_pose_relay` | 自己位置監視ノードの中の AMCL 検証ゲートがないとき、Web UI の手動の初期姿勢 (`/localization/manual_initial_pose`、照合なしは `/localization/manual_initial_pose_as_given`) を、そのまま `/initialpose` へ送る ([手動の初期姿勢](#手動の初期姿勢)) |
 | `ekf_global_node` | ホイールオドメトリの速度、AMCL の位置・yaw、GNSS の位置を融合する (`mg_drivers/params/ekf_global.yaml`) |
 
 `gnss_amcl_initializer_node`、`amcl_watchdog_node`、`localization_supervisor_node` は、他のノードが立ち上がるのを待って遅れて起動する (`TimerAction`。初期化ノードを先に、監視ノードを後に起動する)。
@@ -42,6 +42,7 @@ EKF は map→odom を、最後に取り込んだ測定の時刻に `transform_t
 ## 手動の初期姿勢
 
 - Web UI の初期姿勢の指定は `/localization/manual_initial_pose` に送る。AMCL 検証ゲートがあれば、AMCL 検証ゲートが確かめてから補正する。なければ、中継がそのまま `/initialpose` へ送る (従来と同じ)。
+- 照合すると位置のずれが残る場所では、Web UI の地図のツールバーの「初期姿勢を照合なしで指定」を使う。`/localization/manual_initial_pose_as_given` に送り、与えた姿勢のまま補正する。
 - RViz の 2D Pose Estimate は、従来どおり `/initialpose` に送る。AMCL 検証ゲートがあるときは、AMCL の振る舞いとして AMCL 検証ゲートの判定を受ける。
 - 詳細は [mg_localization_supervisor](../../mg_localization_supervisor/README.md#手動の初期姿勢)。
 
