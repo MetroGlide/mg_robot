@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import copy
 import os
+from typing import List
 
 import rclpy
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup, ReentrantCallbackGroup
@@ -23,6 +24,7 @@ from mg_msgs.msg import WaypointList as WaypointListMsg
 from mg_msgs.srv import LoadMaps, SendGoal, SetNavigationMode, SetSpeedLimit, StartSequence, TriggerSequence
 
 from mg_utils.event_log import EventLog
+from mg_waypoint_navigation.map_check import check_waypoint_maps
 from mg_waypoint_navigation.waypoint import WaypointList, WaypointsLoader
 from mg_waypoint_navigation.waypoint_sequencer.activity import (
     ActivityDebouncer,
@@ -34,10 +36,14 @@ from mg_waypoint_navigation.waypoint_sequencer.activity import PRIORITY as ACTIV
 from mg_waypoint_navigation.waypoint_sequencer.activity_lamps import load_lamp_table
 from mg_waypoint_navigation.waypoint_sequencer.activity_sources import ActivitySources
 from mg_waypoint_navigation.waypoint_sequencer.fsm import WaypointSequencerFSM
-from mg_waypoint_navigation.waypoint_sequencer.health import progress_health
+from mg_waypoint_navigation.waypoint_sequencer.health import progress_health, waypoints_health
 from mg_waypoint_navigation.waypoint_sequencer.states import SequencerState
 
-_LEVELS = {'ok': DiagnosticStatus.OK, 'warn': DiagnosticStatus.WARN}
+_LEVELS = {
+    'ok': DiagnosticStatus.OK,
+    'warn': DiagnosticStatus.WARN,
+    'error': DiagnosticStatus.ERROR,
+}
 
 
 class ProgressTask(DiagnosticTask):
@@ -56,11 +62,29 @@ class ProgressTask(DiagnosticTask):
         return stat
 
 
+class WaypointsTask(DiagnosticTask):
+    """診断 `waypoints`: ウェイポイントを読み込めたか、load_map の地図を読めるか。"""
+
+    def __init__(self, node: 'WaypointSequencerNode') -> None:
+        super().__init__('waypoints')
+        self._node = node
+
+    def run(self, stat: DiagnosticStatusWrapper) -> DiagnosticStatusWrapper:
+        level, message, values = waypoints_health(
+            self._node.waypoints_load_error, self._node.waypoint_map_errors)
+        stat.summary(_LEVELS[level], message)
+        for key, value in values.items():
+            stat.add(key, value)
+        return stat
+
+
 class WaypointSequencerNode(Node):
     def __init__(self):
         super().__init__("waypoint_sequencer_node")
 
         self._declare_parameters()
+        self._waypoints_load_error = ""
+        self._waypoint_map_errors: List[str] = []
 
         self._fsm = WaypointSequencerFSM(
             self, trigger_accepts_unstarted_idle=self._trigger_accepts_unstarted_idle)
@@ -77,6 +101,9 @@ class WaypointSequencerNode(Node):
         self.declare_parameter("publish_waypoint_status", True)
         self.declare_parameter("waypoint_status_freq_hz", 10.0)
         self.declare_parameter("publish_waypoints_list", True)
+        # ウェイポイントを読み込むとき、load_map の地図があるかを調べるか
+        self._check_waypoint_maps: bool = self.declare_parameter(
+            "check_waypoint_maps", True).value
 
         self._load_path: str = self.get_parameter("load_path").value
         self._publish_status: bool = self.get_parameter(
@@ -233,6 +260,7 @@ class WaypointSequencerNode(Node):
         self._updater = Updater(self)
         self._updater.setHardwareID("waypoint_sequencer")
         self._updater.add(ProgressTask(self))
+        self._updater.add(WaypointsTask(self))
         self._events.info("node.started", name="waypoint_sequencer_node")
 
     @property
@@ -242,6 +270,14 @@ class WaypointSequencerNode(Node):
     @property
     def stall_warn_sec(self) -> float:
         return self._stall_warn_sec
+
+    @property
+    def waypoints_load_error(self) -> str:
+        return self._waypoints_load_error
+
+    @property
+    def waypoint_map_errors(self) -> List[str]:
+        return self._waypoint_map_errors
 
     # ------------------------------------------------------------------
     # ウェイポイントロード
@@ -256,6 +292,7 @@ class WaypointSequencerNode(Node):
             loader = WaypointsLoader(self._load_path)
             waypoints = loader.load()
         except Exception as e:
+            self._waypoints_load_error = str(e)
             self.get_logger().error(f"Failed to load waypoints: {e}")
             return
 
@@ -263,15 +300,21 @@ class WaypointSequencerNode(Node):
         self.get_logger().info(
             f"Loaded {waypoints.get_size()} waypoints from {self._load_path}"
         )
-        self._log_waypoint_warnings(waypoints)
+        self._report_waypoint_problems(waypoints)
 
         if self._publish_list:
             self._publish_waypoints_list(waypoints)
         self._publish_markers(waypoints)
 
-    def _log_waypoint_warnings(self, waypoints: WaypointList):
+    def _report_waypoint_problems(self, waypoints: WaypointList):
+        """採用したウェイポイントの、走行を止めない問題をログと診断に出す。"""
         for warning in waypoints.warnings:
             self.get_logger().warn(warning)
+        self._waypoints_load_error = ""
+        self._waypoint_map_errors = (
+            check_waypoint_maps(waypoints) if self._check_waypoint_maps else [])
+        for error in self._waypoint_map_errors:
+            self.get_logger().error(error)
 
     # ------------------------------------------------------------------
     # サービスコールバック
@@ -315,7 +358,10 @@ class WaypointSequencerNode(Node):
         response.success = result.success
         response.message = result.message
         if result.success:
-            self._log_waypoint_warnings(waypoints)
+            self._report_waypoint_problems(waypoints)
+            if self._waypoint_map_errors:
+                response.message += (
+                    f" ({len(self._waypoint_map_errors)} invalid maps in load_map)")
             if self._publish_list:
                 self._publish_waypoints_list(waypoints)
             self._publish_markers(waypoints)
