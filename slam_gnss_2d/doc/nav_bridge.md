@@ -85,6 +85,7 @@ GNSS の移動がオドメトリと食い違って出すのを止めたとき `g
 
 - コードの既定の係数は 1 (従来と同じ `hAcc²`)。
 - **`params/nav_bridge.yaml` の係数は、SLAM の `gnss.navpvt_hacc_scale` (標準偏差を hAcc の何倍にするか) の二乗に合わせる**。ただし単独測位は、実際の誤差が申告より大きいので、係数を大きくして EKF が引かれる強さを弱めている (`max_covariance_threshold` と合わせて、申告の悪い単独測位は使わない)。
+- **RTK Fix の下限 (`fix_floor_m`) は、地図と GNSS のずれの大きさに合わせる**。RTK Fix の hAcc は地図とのずれよりずっと小さく、そのまま渡すと EKF がほぼ GNSS だけに従い、走行に使う姿勢が地図からずれの分だけ離れる。大きくすると AMCL に寄り、AMCL を使えない間の RTK の効きは弱くなる。
 - NavSatFix の入力 (`gnss_input: navsatfix`) では、搬送波位相の解の種類が分からないので、RTK (`STATUS_GBAS_FIX` 以上) だけを Fix、それ以外を単独測位とし、`position_covariance[0]` の平方根を hAcc とする。
 - `accept_single: false` にすると、単独測位は使わない。
 - 位置の分散の 2 倍が `max_covariance_threshold` を超える測位は、使わない。

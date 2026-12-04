@@ -25,7 +25,9 @@ slam_gnss_nav_bridge:
     # 係数 1.44 = 1.2^2 は SLAM の gnss.navpvt_hacc_scale (標準偏差を hAcc の 1.2 倍) に合わせた値。
     # 単独測位は、実際の誤差が申告より大きい (地図との差は中央値 1.6 m、95% 点 4.6 m) ので、標準偏差を hAcc の 2 倍にし、
     # EKF が引かれる強さを弱める。max_covariance_threshold と合わせて、hAcc が約 2.5 m を超える単独測位は使わない
-    fix_floor_m: 0.02
+    # RTK Fix の下限は、測位の精度ではなく、地図と GNSS のずれの大きさに合わせる。hAcc のまま渡すと EKF がほぼ GNSS だけに従い、
+    # 走行に使う姿勢が地図 (計画用地図・ウェイポイント) からずれの分だけ離れる。小さくするほど GNSS に従う
+    fix_floor_m: 0.4
     fix_scale: 1.44
     float_floor_m: 0.02
     float_scale: 1.44
