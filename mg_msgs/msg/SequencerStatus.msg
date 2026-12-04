@@ -6,6 +6,8 @@ uint32 countdown_ms_remaining
 bool is_paused
 string[] pause_requesters
 float32 distance_remaining
+# シーケンスの走行距離 [m] (~/reset_distance で 0 に戻すまでの積算)
+float32 distance_traveled
 
 # ON_ARRIVING 中に実行しているアクションの type。実行していなければ空
 string current_action

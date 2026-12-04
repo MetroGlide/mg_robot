@@ -96,7 +96,22 @@ export default function WaypointProgress({
           </OpsButton>
         )}
       </div>
-      <div className="mt-3 flex justify-center">
+      <div className="mt-3 flex items-center justify-between">
+        <div className="flex items-center gap-2 text-xs tabular-nums">
+          <span className="text-muted">走行距離</span>
+          <span>
+            {status ? `${status.distance_traveled.toFixed(1)} m` : "--"}
+          </span>
+          <button
+            type="button"
+            title="走行距離を 0 に戻す"
+            disabled={busy}
+            onClick={control.resetDistance}
+            className="rounded-md border border-line px-2 py-1 hover:bg-line disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            リセット
+          </button>
+        </div>
         <label className="flex items-center gap-1.5 text-xs text-muted">
           出発までの待ち
           <input

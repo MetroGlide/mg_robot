@@ -59,6 +59,8 @@ GUI の [waypoint-tool](https://github.com/Chu-son/waypoint-tool) でも作れ�
 | Service | `~/load_map` | `mg_msgs/LoadMaps` | 測位用・計画用の地図を読み込ませる |
 | Service | `~/set_navigation_mode` | `mg_msgs/SetNavigationMode` | シーケンスの走行モードを変える (`set_navigation_mode` と同じ)。ゴールを走っていないときだけ受け付け、次のゴールから効く。途中から走り直すときの合わせ込み用 |
 | Service | `~/set_speed_limit` | `mg_msgs/SetSpeedLimit` | 速度の上限を変える (`set_speed_limit` と同じ)。いつでも受け付け、すぐ効く |
+| Service | `~/reset_distance` | `std_srvs/Trigger` | 走行距離 (`~/status` の `distance_traveled`) を 0 に戻す |
+| Subscriber | `odom_topic` (パラメータ) | `nav_msgs/Odometry` | 走行距離の積算の入力 |
 | Subscriber | `~/set_next_waypoint_index` | `std_msgs/Int16` | 次に向かうウェイポイントを指定する |
 | Subscriber | `~/pause_request` | `mg_msgs/PauseRequest` | 停止要求 |
 | Subscriber | `/localization/status` | `localization_supervisor_msgs/LocalizationStatus` | 自己位置監視の状態。`~/activity` の自己位置の活動 (減速・復旧しながらの走行など) の入力 |
@@ -174,6 +176,7 @@ BT の動きは、シナリオテスト (`dynamic_stop_and_resume`、`dynamic_pe
 | `sequencer.paused` / `sequencer.resumed` | WARN / INFO | 一時停止と再開 (`requesters`) |
 | `sequencer.navigation_mode_changed` | INFO | `~/set_navigation_mode` で走行モードを変えた (`mode`、`before`、`source`) |
 | `sequencer.speed_limit_changed` | INFO | 速度の上限を変えた (`limit`、`before`、`source`: `action` / `service`) |
+| `sequencer.distance_reset` | INFO | 走行距離を 0 に戻した (`before`: 戻す前の距離 [m]、`index`) |
 | `sequencer.waypoint_reached` | INFO | ウェイポイントに着いた (`result`: `SUCCEEDED` / `PASSED`) |
 | `sequencer.manual_goal_finished` | INFO | 手動ゴールが終わった (`result`) |
 | `sequencer.trigger_accepted` / `sequencer.trigger_rejected` | INFO | `~/trigger` を受け付けた / 断った (`requester`、`index`、断った理由の `reason`) |
