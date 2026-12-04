@@ -73,6 +73,11 @@ export const PoseIcon = () => (
     <path d="M12 3l7 17-7-4-7 4z" />
   </Icon>
 );
+export const PinnedPoseIcon = () => (
+  <Icon>
+    <path d="M12 2l5 13-5-3-5 3zM6 21h12" />
+  </Icon>
+);
 export const FlagIcon = () => (
   <Icon>
     <path d="M5 21V4M5 4h11l-2 4 2 4H5" />

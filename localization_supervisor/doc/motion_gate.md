@@ -132,6 +132,8 @@ AMCL 検証ゲートを閉じている間、融合は推定器なしで (GNSS �
 ## 手動の初期姿勢
 
 - 専用のトピック (`manual_pose_topic`) で受けた姿勢は、人が与えたものとして扱う。人が与える姿勢のおおよその誤差を覆う範囲 (`gate` の `manual_xy_m`・`manual_yaw_rad`) で照合し、はっきり違えば合った姿勢へ直してから姿勢補正、その姿勢を検証済み姿勢にする (手動の姿勢補正で AMCL 検証ゲートを閉じない)。起動からの距離に依らず受ける。
+- 照合しない専用のトピック (`manual_pose_as_given_topic`) で受けた姿勢は、照合せずに、与えられた姿勢のまま姿勢補正し、検証済み姿勢にする (照合すると位置のずれが残る場所で使う)。地図やスキャンがなくても受ける。照合中の結果は捨て、待っている検証要求は `undecided` で返す。自己位置監視が復旧の途中なら、復旧をやめて正常に戻す (前の情報で作った候補で、与えられた姿勢を動かさないため)。GNSS だけの除外と分散の倍率は残す。補正の後の推定器の更新と、遮断条件・一定の距離ごとの確かめは、ふだんどおり働く。
+- 推定器を外から止めている間 (休止) は、どちらも受けない (`localization.manual_pose_ignored`)。
 - 専用のトピックを通らない `/initialpose` (別の道具や故障の注入) は、推定器の振る舞いとして遮断条件の判定を受ける。地図に合えば推定器の候補として採られ、合わなければ退けられる。
 
 ## 入出力
@@ -141,7 +143,7 @@ AMCL 検証ゲートを閉じている間、融合は推定器なしで (GNSS �
 | 種類 | 名前 | 内容 |
 | :--- | :--- | :--- |
 | 購読 | 自己位置監視の設定の `sources` | 推定器・GNSS・融合の結果の姿勢、動き、地図とスキャン (自己位置監視と同じ入力のアダプタ、[plugins.md](./plugins.md#入力のアダプタ-sourceadapter)) |
-| 購読 | `gate.manual_pose_topic` | 手動の初期姿勢 (`PoseWithCovarianceStamped`) |
+| 購読 | `gate.manual_pose_topic`・`gate.manual_pose_as_given_topic` | 手動の初期姿勢 (照合する・照合しない。`PoseWithCovarianceStamped`) |
 | クライアント | 対処の `gate` | ゲートの調停ノードの、自己位置監視の窓口 (`SetBool`、[gate_arbiter.md](./gate_arbiter.md)) |
 | 配信 | 役 (`role: estimator\|fused`) つきの `resetters` の送り先 | 姿勢補正 |
 | 配信 | 対処 | 停止要求 (自己位置監視の `hold_requested` と AMCL 検証ゲートの止める要求の、どちらか) |
@@ -165,7 +167,7 @@ AMCL 検証ゲートを閉じている間、融合は推定器なしで (GNSS �
   - `localization.hold`: 停止要求の始まりと終わり、理由 (大きい補正 / 決まらない)。
   - `localization.undecided`: 止める要求を出さない設定で、決まらないときの照合の期間の始まりと終わり (閉じてからの時間と道のり)。
   - `localization.pose_confirmed`: 一定の距離ごとの確かめの結果。
-  - `localization.manual_pose`: 手動の初期姿勢を受けたことと、照合で直したか。
+  - `localization.manual_pose`: 手動の初期姿勢を受けたことと、照合したか (`checked`)、照合で直したか (`corrected`)。
   - `localization.wide_search`: 拡大探索の結果 (合った / 決まらなかったわけ、一致率、次点との差、見つけた姿勢、探した中心)。
   - `localization.verify_requested`・`localization.verify_result`: 走行側の検証要求の受け付けと結果 (確かめた / 補正した / 決まらない)。
   - `localization.gnss_probation`: GNSS の再採用待機の始まり (申告の精度と、窓の中の最も悪い値)。

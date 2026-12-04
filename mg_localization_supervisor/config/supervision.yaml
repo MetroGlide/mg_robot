@@ -483,6 +483,8 @@ gate:
 
   # 手動の初期姿勢の専用トピック (Web UI が送る。AMCL 検証ゲートがないときは、launch の中継がそのまま /initialpose へ送る)
   manual_pose_topic: /localization/manual_initial_pose
+  # 照合せずに、与えられた姿勢のまま補正する手動の初期姿勢のトピック (照合すると位置のずれが残る場所で使う)
+  manual_pose_as_given_topic: /localization/manual_initial_pose_as_given
 
 events:
   prefix: localization

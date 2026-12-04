@@ -63,6 +63,7 @@ GNSS による初期化と自己位置監視ノードは、他のノードが立
 | 送り手 | 送り先 | 自己位置監視ノードの中の AMCL 検証ゲートがあるとき | ないとき |
 | :--- | :--- | :--- | :--- |
 | Web UI | `/localization/manual_initial_pose` | AMCL 検証ゲートが周りを照合してから姿勢補正、検証済み姿勢にする | 中継 (`manual_pose_relay`) がそのまま `/initialpose` へ送る (今の動作と同じ) |
+| Web UI (照合なし) | `/localization/manual_initial_pose_as_given` | 照合せずに、与えられた姿勢のまま姿勢補正し、検証済み姿勢にする | 中継がそのまま `/initialpose` へ送り、初期化ノードも照合しない |
 | RViz (2D Pose Estimate) | `/initialpose` | AMCL の振る舞いとして AMCL 検証ゲートの判定を受ける (地図に合えば採られる) | 今の動作と同じ |
 
 - 中継は、AMCL 検証ゲートがないとき、初期化ノードの有無 (`use_gnss_amcl_initializer`) に依らず起動する。
@@ -189,6 +190,7 @@ EKF の初期共分散が大きく、AMCL の初期値 (原点) に引かれる�
 | `verify_retry_distance_m` | 合うまで、GNSS の位置がこれだけ動くごとに照合し直す |
 | `external_check_delay_sec`・`external_search_range_m`・`external_search_yaw_rad` | 外から初期姿勢を与えられてから照合するまでの時間と、その姿勢の周りを探す範囲 |
 | `external_accept_distance_m` | 外から与えられた初期姿勢に従うのは、起動してからこれだけ動くまで (スタート地点で止まって与える想定) |
+| `manual_pose_as_given_topic` | 照合しない手動の初期姿勢のトピック (下記) |
 | `verify.*` | 照合の範囲と刻み、一致とみなす距離 (粗い格子の `coarse_tolerance_m` と細かい格子の `tolerance_m`)、絞り込む候補の数、合うとみなす一致率 (`min_ratio`)、似た一致の候補との差 (`ambiguity_margin`)、合ったとき・確かめられないときの標準偏差 (`localization_supervisor` の `core/initial_search.py` の `InitialSearchConfig`。自己位置監視ノードの中の AMCL 検証ゲートの初期全周探索と同じ部品) |
 
 実際の値は `config/initializer.yaml` が正 (書いていないものはノードの既定値)。
@@ -199,6 +201,7 @@ GNSS の位置は、地図と GNSS の位置合わせのずれ (場所で変わ�
 - はっきり合う姿勢が 1 つ見つかれば、その姿勢を小さい共分散で送り、初期化を終える。照合したスキャンの時刻から送るまでに進んだ分は、オドメトリで足す。
 - 合わない・似た一致の姿勢が離れて並ぶ・点や地図が足りないときは、最初の 1 回だけ、GNSS の姿勢を広い共分散で送る (AMCL の粒子を広く撒き、AMCL に選ばせる)。その後も、GNSS の位置が `verify_retry_distance_m` 動くごとに照合し直し、合えばその姿勢で上書きして終える。測位が悪い区間ではあきらめずに待つ (`max_consecutive_bad` は使わない)。
 - 外から `/initialpose` を与えられたら (スタート地点の近くで起動し直したときなど)、それに従い、GNSS による初期化をやめる。`external_check_delay_sec` の後、与えられた姿勢の周りを狭く照合し、はっきり合った姿勢が離れていれば、その姿勢へ直す。合わない・判定保留ときは、与えられた姿勢のままにする (GNSS で上書きしない)。GNSS の照合で決まった後でも従う。起動してから `external_accept_distance_m` 動いた後の `/initialpose` (走行中の自己位置監視の復旧など) には関わらない。
+- 照合しない手動の初期姿勢 (`manual_pose_as_given_topic`) を与えられたら、動いた距離に依らず、GNSS による初期化と照合をやめ、与えられた姿勢のままにする。
 - 照合の工夫 (根拠は、実機の地図とシミュレーションの地図での照合の試し):
   - 実機の地図は線が太く、植え込みは、点の散らばる幅 1〜2 m の帯として写る。広い許容距離では少しずれた姿勢も合ってしまうので、一致とみなす距離を狭くする。
   - 狭い許容距離のままだと、粗い格子では本当の姿勢の山を取りこぼす (向きの刻みの分だけ、遠い点が大きくずれる)。粗い格子だけ許容距離を広げて候補を多めに拾い、細かい格子で狭い許容距離で絞り込む。

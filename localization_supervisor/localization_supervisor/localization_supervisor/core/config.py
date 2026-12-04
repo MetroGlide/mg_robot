@@ -45,7 +45,7 @@ TOP_LEVEL_KEYS = {
 }
 GATE_KEYS = {
     'enabled', 'observe_only', 'period_sec', 'settings', 'closers', 'map_match', 'scan_buffer', 'initial_search',
-    'manual_pose_topic'}
+    'manual_pose_topic', 'manual_pose_as_given_topic'}
 # 遮断条件に、判定の書き方に足すキー
 GATE_CLOSER_KEYS = {'close_after_sec', 'active_in_grace'}
 # 姿勢補正の送り先の役: 推定器 (AMCL 検証ゲートの姿勢補正の 'all' で送る) と融合 ('all' と 'fused' で送る)
@@ -131,6 +131,8 @@ class SupervisorConfig:
     sensor_sets: List[SensorSetConfig] = field(default_factory=list)
     # 手動の初期姿勢のトピック (AMCL 検証ゲートがあるときにノードが購読する)
     manual_pose_topic: str = ''
+    # 照合せずに、与えられた姿勢のまま補正する手動の初期姿勢のトピック
+    manual_pose_as_given_topic: str = ''
     # 推定器を外から止めている間の扱い (なければ、外から止めても何もしない)
     suspension: Optional[SuspensionConfig] = None
     period_sec: float = 1.0
@@ -445,8 +447,8 @@ def parse_gate_parts(
 def _parse_gate(
     raw: Mapping[str, Any], sources: Mapping[str, SourceConfig], detectors: Mapping[str, DetectorConfig],
     resetters: List[Dict[str, Any]],
-) -> Tuple[Optional[MotionGateConfig], float, str]:
-    """gate 節。(AMCL 検証ゲートの設定 (無効なら None), 周期, 手動の初期姿勢のトピック)。"""
+) -> Tuple[Optional[MotionGateConfig], float, str, str]:
+    """gate 節。(AMCL 検証ゲートの設定 (無効なら None), 周期, 手動の初期姿勢のトピック, 照合しない手動の初期姿勢のトピック)。"""
     _check_keys(raw, GATE_KEYS, 'gate')
     period_sec = _number(raw, 'period_sec', 0.2, 'gate')
     if period_sec <= 0.0:
@@ -454,6 +456,9 @@ def _parse_gate(
     manual = raw.get('manual_pose_topic', '')
     if not isinstance(manual, str):
         raise ConfigError('gate.manual_pose_topic: expected a string')
+    as_given = raw.get('manual_pose_as_given_topic', '')
+    if not isinstance(as_given, str):
+        raise ConfigError('gate.manual_pose_as_given_topic: expected a string')
     enabled = raw.get('enabled', False)
     if not isinstance(enabled, bool):
         raise ConfigError('gate.enabled: expected true or false')
@@ -461,7 +466,7 @@ def _parse_gate(
     if not isinstance(observe_only, bool):
         raise ConfigError('gate.observe_only: expected true or false')
     if not raw or not enabled:
-        return None, period_sec, manual
+        return None, period_sec, manual, as_given
     gate = parse_gate_parts(
         _mapping(raw.get('settings'), 'gate.settings'), _mapping(raw.get('closers'), 'gate.closers'),
         _mapping(raw.get('map_match'), 'gate.map_match'), _mapping(raw.get('scan_buffer'), 'gate.scan_buffer'),
@@ -474,7 +479,7 @@ def _parse_gate(
     if not set(RESETTER_ROLES) <= roles:
         raise ConfigError('gate: recovery.resetters requires both roles (role: estimator and role: fused)')
     gate.observe_only = observe_only
-    return gate, period_sec, manual
+    return gate, period_sec, manual, as_given
 
 
 def _parse_safety(raw: Mapping[str, Any], sources: Mapping[str, SourceConfig]) -> SafetyConfig:
@@ -738,7 +743,7 @@ def parse_config(
     period_sec = _number(merged, 'period_sec', 1.0, 'config')
     if period_sec <= 0.0:
         raise ConfigError('period_sec: must be positive')
-    gate, gate_period_sec, manual_pose_topic = _parse_gate(
+    gate, gate_period_sec, manual_pose_topic, manual_pose_as_given_topic = _parse_gate(
         _mapping(merged.get('gate'), 'gate'), sources, detectors, recovery_parts['resetters'])
     if gate is not None and gate_period_sec > period_sec:
         raise ConfigError('gate.period_sec: must not exceed period_sec')
@@ -768,6 +773,7 @@ def parse_config(
         convergence_mode=_convergence_mode(recovery.get('convergence_mode', 'all')),
         anchors=anchors, safety=safety, continuity=continuity, period_sec=period_sec, **recovery_parts,
         gate=gate, gate_period_sec=gate_period_sec, manual_pose_topic=manual_pose_topic,
+        manual_pose_as_given_topic=manual_pose_as_given_topic,
         conduct=_parse_conduct(_mapping(merged['conduct'], 'conduct')) if 'conduct' in merged else None,
         sensor_sets=sensor_sets, suspension=suspension,
         residuals=_parse_residuals(_mapping(merged.get('residuals'), 'residuals'), sources),

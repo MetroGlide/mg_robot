@@ -275,6 +275,29 @@ class Supervisor:
         self.start_grace(now, self.config.grace_after_reset_sec)
         self._emit('external_reinit', 'warn', {'topic': topic, 'state': before.name})
 
+    def _end_recovery(self, now: float) -> None:
+        """照合なしの手動の初期姿勢を受けた。推定器の復旧をやめ、その候補に使う前の情報 (アンカー) を捨てる。
+
+        GNSS だけの除外 (isolate_only) と残差の倍率は残す (解くと、ずれた GNSS が、与えられた姿勢を動かす)。
+        """
+        state = self.machine.state
+        if state != State.NORMAL and self.machine.blame not in self.config.machine.isolate_only:
+            self.machine = StateMachine(self.config.machine)
+            self._emit('state_changed', 'info', {
+                'from': state.name, 'to': State.NORMAL.name, 'reason': 'manual_pose', 'blame': '',
+                'fusion_level': 0.0})
+            # 除外中の対処 (推定器を融合に入れないなど) を、次の周期で解く
+            self._next_supervise = now
+        self._suspect_since = None
+        self._awaiting_gate = False
+        self._gate_decided = False
+        self._reinit_pending = False
+        self._since_reinit = None
+        if self.anchors is not None:
+            self.anchors.clear()
+        if self.planner is not None:
+            self.planner.reset()
+
     @property
     def suspended_by(self) -> List[str]:
         return list(self._suspended_by)
@@ -321,10 +344,11 @@ class Supervisor:
         """走行側からの検証要求 (AMCL 検証ゲートがあるときだけ)。受け付ければ番号を返す。"""
         return None if self.gate is None else self.gate.request_verify(now)
 
-    def manual_pose(self, pose: Pose2) -> None:
-        """手動の初期姿勢 (AMCL 検証ゲートがあるときだけ。AMCL 検証ゲートがその周りを照合してから補正する)。"""
+    def manual_pose(self, pose: Pose2, as_given: bool = False) -> None:
+        """手動の初期姿勢 (AMCL 検証ゲートがあるときだけ。AMCL 検証ゲートがその周りを照合してから補正する。
+        as_given なら照合せずに補正する)。"""
         if self.gate is not None:
-            self.gate.manual_pose(pose)
+            self.gate.manual_pose(pose, as_given)
 
     def step(self, snapshot: Snapshot, match: Optional[Tuple[MatchRequest, MatchDecision]] = None) -> StepResult:
         """周期の処理。AMCL 検証ゲートがあるときは、AMCL 検証ゲートの照合の結果 (前の周期の request を照合したもの) を match に渡す。"""
@@ -442,6 +466,9 @@ class Supervisor:
                 'reinit', self.machine.blame, Candidate(reset.pose, reset.cov, 'gate'),
                 'fused' if reset.targets == 'fused' else 'all'))
         decided = reset is not None or any(event.name == 'gate_opened' for event in gate_step.events)
+        as_given = any(event.name == 'manual_pose' and not event.fields['checked'] for event in gate_step.events)
+        if reset is not None and as_given:
+            self._end_recovery(now)
         if decided and self._awaiting_gate and self.machine.state in (State.RECOVERING, State.DEGRADED):
             self._awaiting_gate = False
             self._after_reinit(now)

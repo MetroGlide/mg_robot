@@ -29,7 +29,7 @@
 | 購読 | 設定の `sources.<名前>.input` | アダプタごと | 情報源の標本 ([plugins.md](./plugins.md#入力のアダプタ-sourceadapter)) |
 | TF | アダプタが引く座標 | | センサの取り付け位置など |
 | 購読 | 設定 (基本設定とすべてのプロファイル) の `external_reinit.topics` | `geometry_msgs/PoseWithCovarianceStamped` | 外からの再初期化 (下記)。AMCL 検証ゲートを使うときは購読しない |
-| 購読 | 設定の `gate.manual_pose_topic` | `geometry_msgs/PoseWithCovarianceStamped` | 手動の初期姿勢 (AMCL 検証ゲートを使うとき) |
+| 購読 | 設定の `gate.manual_pose_topic`・`gate.manual_pose_as_given_topic` | `geometry_msgs/PoseWithCovarianceStamped` | 手動の初期姿勢 (照合する・照合しない。AMCL 検証ゲートを使うとき) |
 | 購読 | 設定の `suspension.topic` | `localization_supervisor_msgs/GateState` | ゲートの調停ノードの状態。推定器を外から止めている間を知る (下記) |
 | 配信 | 設定の `output.status_topic` | `localization_supervisor_msgs/LocalizationStatus` | 周期ごとの状態 |
 | 配信 | 設定の `recovery.resetters` | 送り先ごと | 選んだ姿勢 ([plugins.md](./plugins.md#再初期化の送り先-poseresetter)) |

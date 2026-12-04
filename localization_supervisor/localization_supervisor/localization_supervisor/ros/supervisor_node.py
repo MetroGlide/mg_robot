@@ -14,6 +14,7 @@
     external_reinit.topics: 今のプロファイルのトピックに届いたら、人による上書きとして、状態を NORMAL に戻して
                             猶予を置く (どのプロファイルのトピックも購読しておく。AMCL 検証ゲートがあるときは購読しない)
     gate.manual_pose_topic: 手動の初期姿勢 (AMCL 検証ゲートがあるとき。AMCL 検証ゲートがその周りを照合してから補正する)
+    gate.manual_pose_as_given_topic: 同じく手動の初期姿勢。照合せずに、与えられた姿勢のまま補正する
     suspension.topic: ゲートの調停ノードの状態 (GateState)。suspension.requesters のどれかが閉じている間を、
                       推定器を外から止めている間として、次の周期に中核へ渡す
   出力
@@ -135,8 +136,10 @@ class LocalizationSupervisorNode(Node):
         self._manual = None
         self._match_ms = 0.0
         self._matcher = MapMatcher(config.gate.map_match) if config.gate is not None else None
-        if config.gate is not None and config.manual_pose_topic:
-            self.create_subscription(PoseWithCovarianceStamped, config.manual_pose_topic, self._on_manual, 10)
+        for topic, as_given in ((config.manual_pose_topic, False), (config.manual_pose_as_given_topic, True)):
+            if config.gate is not None and topic:
+                self.create_subscription(
+                    PoseWithCovarianceStamped, topic, lambda msg, g=as_given: self._on_manual(msg, g), 10)
         # 推定器を外から止めている要求元 (周期の処理で中核へ渡す)
         self._suspended_by = []
         if config.suspension is not None:
@@ -200,9 +203,9 @@ class LocalizationSupervisorNode(Node):
     def _on_gate_state(self, msg: GateState) -> None:
         self._suspended_by = suspended_by(msg.holders, self._config.suspension)
 
-    def _on_manual(self, msg: PoseWithCovarianceStamped) -> None:
+    def _on_manual(self, msg: PoseWithCovarianceStamped, as_given: bool) -> None:
         with self._lock:
-            self._manual = pose_from_msg(msg.pose.pose)
+            self._manual = (pose_from_msg(msg.pose.pose), as_given)
 
     def _run_match(self, request: MatchRequest) -> None:
         started = time.monotonic()
@@ -221,7 +224,7 @@ class LocalizationSupervisorNode(Node):
             match_ms = self._match_ms
         self._supervisor.set_suspension(now, self._suspended_by)
         if manual is not None:
-            self._supervisor.manual_pose(manual)
+            self._supervisor.manual_pose(*manual)
         result = self._supervisor.step(self._store.snapshot(now), match)
         map_match_event = f'{self._config.event_prefix}.map_match'
         for event in result.events:

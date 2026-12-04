@@ -463,6 +463,59 @@ def test_manual_pose_is_used_as_given_when_it_cannot_be_matched():
     assert (reset['x'], reset['y']) == pytest.approx((1.0, 1.0), abs=0.05)
 
 
+def test_manual_pose_as_given_is_not_corrected_by_the_match():
+    """照合すれば直る姿勢も、照合せずにそのまま補正する。"""
+    sim = _confirmed(confirm_distance_m=1000.0)
+    sim.moving = False
+    sim.run(1.0)
+    given = compose(sim.true, (0.5, 0.3, -0.2))
+    sim.gate.manual_pose(given, as_given=True)
+    sim.run(0.6)
+    manual = sim.events('manual_pose')[0].fields
+    assert manual['checked'] is False and manual['corrected'] is False
+    assert not [e for e in sim.events('map_match') if e.fields['reason'] == MANUAL]
+    reset = sim.events('pose_reset')[-1].fields
+    assert (reset['x'], reset['y'], reset['yaw']) == pytest.approx(given, abs=0.01)
+    assert reset['targets'] == 'all' and sim.gate.state == GateState.OPEN
+
+
+def test_manual_pose_as_given_is_not_replaced_by_a_pending_verify_request():
+    """待っている検証要求が、補正する前の推定器の姿勢を検証済み姿勢にしない。"""
+    sim = _confirmed(confirm_distance_m=1000.0)
+    sim.moving = False
+    sim.run(1.0)
+    given = compose(sim.true, (0.9, 0.0, 0.0))
+    number = sim.gate.request_verify(sim.t)
+    sim.gate.manual_pose(given, as_given=True)
+    assert _verified(sim, 1.0) == [(number, 'undecided')]
+    assert len(sim.events('pose_reset')) == 1
+    assert sim.gate._anchor.pose == pytest.approx(given, abs=0.01)
+
+
+def test_manual_pose_as_given_discards_a_match_in_flight():
+    sim = _confirmed(confirm_distance_m=1000.0)
+    sim.moving = False
+    sim.run(1.0)
+    sim.gate.force_close(sim.t, 'supervisor')
+    sim.step()
+    assert sim.pending is not None
+    sim.gate.manual_pose(compose(sim.true, (0.9, 0.0, 0.0)), as_given=True)
+    sim.run(1.0)
+    assert [e.fields['how'] for e in sim.events('pose_reset')] == [MANUAL]
+    assert sim.gate.state == GateState.OPEN
+
+
+def test_manual_pose_as_given_is_applied_without_a_fresh_scan():
+    sim = _confirmed(scan_buffer={'max_scan_age_sec': 1.0})
+    sim.moving = False
+    sim.halted = True
+    sim.run(3.0)
+    sim.gate.manual_pose((1.0, 1.0, 0.0), as_given=True)
+    sim.run(0.4)
+    reset = sim.events('pose_reset')[-1].fields
+    assert (reset['x'], reset['y']) == pytest.approx((1.0, 1.0), abs=0.01)
+
+
 def test_gnss_disagreement_closes_the_gate_for_slow_drift():
     """動きの合意では気づけないゆっくりしたずれも、GNSS と離れたままなら閉じて、照合で戻す。"""
     sim = _confirmed(confirm_distance_m=1000.0)
