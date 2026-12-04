@@ -168,6 +168,41 @@ def test_supervisor_recovery_closes_the_gate_holds_and_counts_the_gate_decision_
     assert not sim.supervisor._awaiting_gate
 
 
+def test_manual_pose_as_given_ends_the_recovery_in_progress():
+    """復旧の途中に照合なしで姿勢を与えたら、復旧をやめる (前の情報で作った候補で、与えられた姿勢を動かさない)。"""
+    sim = _opened()
+    sim.moving = False
+    sim.run(1.0)
+    sim.supervisor.machine.state = State.RECOVERING
+    sim.supervisor.machine.blame = 'amcl'
+    sim.supervisor._reinit_pending = True
+    sim.supervisor._next_plan = sim.t + 3.0
+    given = compose(sim.true, (0.9, 0.0, 0.0))
+    sim.supervisor.manual_pose(given, as_given=True)
+    sim.run(40.0)
+    assert not sim.events('reinit_requested')
+    assert len(sim.events('pose_reset')) == 1
+    assert sim.supervisor.state == State.NORMAL
+    assert compose(sim.true, sim.amcl_offset) == pytest.approx(given, abs=0.01)
+
+
+def test_manual_pose_as_given_keeps_distrusting_gnss():
+    """照合なしで姿勢を与えても、GNSS の除外と分散の倍率は解かない (ずれた GNSS が、与えられた姿勢を動かすため)。"""
+    sim = Sim(_raw(residuals={'gnss_vs_ekf': {'a': 'gnss', 'b': 'ekf'}}))
+    sim.run(18.0)
+    machine = sim.supervisor.machine
+    machine.state, machine.blame, machine._soft = State.ISOLATED, 'gnss', True
+    sim.gnss_offset = (0.0, 2.5)
+    sim.supervisor.residuals['gnss_vs_ekf'].scale = 5.0
+    sim.moving = False
+    sim.supervisor.manual_pose(compose(sim.true, (0.5, 0.0, 0.0)), as_given=True)
+    sim.step()
+    assert sim.events('pose_reset')
+    assert sim.supervisor.machine is machine and machine.blame == 'gnss'
+    assert sim.supervisor.residuals['gnss_vs_ekf'].scale > 4.0
+    assert sim.supervisor._gate_distrust() == {'gnss'}
+
+
 def test_supervisor_isolation_closes_the_gate_before_asking_to_reinit():
     """遮断条件が気づかないゆっくりしたずれを自己位置監視が確かめたら、除外した時点で AMCL 検証ゲートを閉じさせて止める。
     再初期化を求める前に AMCL 検証ゲートが決めれば、それを再初期化として数える。"""

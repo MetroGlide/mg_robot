@@ -271,6 +271,7 @@ class MotionGate:
         self._correction: Optional[Tuple[Pose2, Pose2, str]] = None
         self._correction_since = 0.0
         self._manual: Optional[Pose2] = None
+        self._manual_as_given = False
         # 検証要求: 番号の続き、待っている番号、受け付けた時刻、直近の決着 (番号, 結果)
         self._verify_seq = 0
         self._verify_pending: Optional[int] = None
@@ -303,9 +304,13 @@ class MotionGate:
 
     # ------------------------------------------------------------------ 外から
 
-    def manual_pose(self, pose: Pose2) -> None:
-        """手動の初期姿勢を受けた。次の周期で、その周りを照合してから補正する (照合中の結果は捨てる)。"""
+    def manual_pose(self, pose: Pose2, as_given: bool = False) -> None:
+        """手動の初期姿勢を受けた。次の周期で、その周りを照合してから補正する (照合中の結果は捨てる)。
+
+        as_given なら、照合せずに、与えられた姿勢のまま補正する (地図やスキャンがなくても補正する)。
+        """
         self._manual = pose
+        self._manual_as_given = as_given
         self._generation += 1
 
     def request_verify(self, t: float) -> Optional[int]:
@@ -432,6 +437,15 @@ class MotionGate:
                 self._manual = None
                 out.events.append(GateEvent('manual_pose_ignored', 'warn', {'reason': 'suspended'}))
             return self._finish(out)
+        if self._manual is not None and self._manual_as_given:
+            given, self._manual = self._manual, None
+            # 待っている検証は、補正する前の推定器の標本で照合してしまうので、「決まらない」で返す
+            for number in (self._verify_pending, self._resume_verify):
+                if number is not None:
+                    self._verify_undecided = number
+            self._verify_pending = None
+            self._resume_verify = None
+            self._apply_manual(t, given, given, motion, snapshot, out, checked=False)
         self._count_initial_gnss(t, snapshot)
         out.evidences = {c.name: c.detector.evaluate(snapshot) for c in self.config.closers}
         closing = self._closing(t, out.evidences)
@@ -833,11 +847,7 @@ class MotionGate:
         if request.reason == MANUAL:
             given = request.candidates[MANUAL].pose
             pose = decision.pose if decision.best == MANUAL else given
-            out.events.append(GateEvent('manual_pose', 'info', {
-                **_pose_fields(given, 'given_'), 'corrected': decision.best == MANUAL and separated(
-                    pose, given, self.config.map_match.step_xy_m, self.config.map_match.step_yaw_rad)}))
-            self._correction = None
-            self._reset(t, now(pose), 'all', MANUAL, out, motion, fused)
+            self._apply_manual(t, given, pose, request.motion, snapshot, out, checked=True)
             return
         if request.reason == 'startup' and self.config.initial_search is not None:
             self._apply_startup(request, decision, t, motion, fused, out)
@@ -877,6 +887,18 @@ class MotionGate:
         if request.reason == RESUME and self._resume_verify is not None:
             number, self._resume_verify = self._resume_verify, None
             self._finish_verify(number, VERIFY_CONFIRMED if adopted else VERIFY_RELOCATED, out)
+
+    def _apply_manual(self, t: float, given: Pose2, pose: Pose2, motion_then: Pose2, snapshot: Snapshot,
+                      out: GateStep, checked: bool) -> None:
+        """手動の初期姿勢 given を受けて、pose (動きが motion_then の時刻のもの) へ補正する。checked は照合したか。"""
+        c = self.config.map_match
+        motion = self._last_motion[1]
+        out.events.append(GateEvent('manual_pose', 'info', {
+            **_pose_fields(given, 'given_'), 'checked': checked,
+            'corrected': separated(pose, given, c.step_xy_m, c.step_yaw_rad)}))
+        self._correction = None
+        self._reset(t, _propagate(pose, motion_then, motion), 'all', MANUAL, out, motion,
+                    self._pose_now(snapshot, self.settings.fused))
 
     def _apply_verify(self, request: MatchRequest, decision: MatchDecision, t: float, motion: Pose2,
                       fused: Optional[Pose2], out: GateStep) -> None:

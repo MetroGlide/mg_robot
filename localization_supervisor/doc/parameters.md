@@ -226,6 +226,7 @@ AMCL 検証ゲート ([motion_gate.md](./motion_gate.md)、自己位置監視と
 | `scan_buffer` | 照合に使う、直近のスキャンの重ね方 (`core/scan_buffer.py` の `ScanBufferConfig`)。`max_scan_age_sec` は、最新のスキャンがこれより古い間は照合も停止もせず、溜めたスキャンを捨てる時間 (0 なら見ない)。スキャンの周期の乱れより長く、そのスキャンが欠けて入るセンサ構成の `missing_after_sec` より短くする (読み込みで確かめる)。`recovery.scan_buffer` も同じキーを持つ |
 | `initial_search` | 未初期化間に、GNSS の周りを向きの全周で照合する設定 (`core/initial_search.py` の `InitialSearchConfig`)。書かなければしない。`settings.gnss` が要る |
 | `manual_pose_topic` | 手動の初期姿勢のトピック (空なら受けない) |
+| `manual_pose_as_given_topic` | 照合せずに、与えられた姿勢のまま補正する手動の初期姿勢のトピック (空なら受けない) |
 
 ### gate.settings
 
