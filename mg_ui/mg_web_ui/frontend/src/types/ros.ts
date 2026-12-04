@@ -209,6 +209,8 @@ export interface SequencerStatus {
   is_paused: boolean
   pause_requesters: string[]
   distance_remaining: number
+  /** シーケンスの走行距離 [m]。リセットするまでの積算 */
+  distance_traveled: number
   /** ON_ARRIVING 中に実行しているアクションの type。実行していなければ空 */
   current_action: string
   /** wait_trigger で IDLE に止まっているか */

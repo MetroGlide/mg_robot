@@ -102,6 +102,7 @@ export function useWaypointControl(
       data: jumpIndex,
     });
   const reload = () => call(SERVICES.WAYPOINT_RELOAD, {});
+  const resetDistance = () => call(SERVICES.WAYPOINT_RESET_DISTANCE, {});
 
   const publishInitialPose = (pose: PoseInput) => {
     onError(null);
@@ -166,6 +167,7 @@ export function useWaypointControl(
     resume,
     jump,
     reload,
+    resetDistance,
     publishInitialPose,
     handleMapPoseSet,
   };
