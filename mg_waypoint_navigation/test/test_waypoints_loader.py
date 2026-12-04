@@ -4,10 +4,13 @@ ROS2 不要: conftest.py が ROS2 依存を sys.modules でモックする。
 """
 from __future__ import annotations
 
+import sys
+from types import SimpleNamespace
+
 import pytest
 import yaml
 
-from mg_waypoint_navigation.waypoint import WaypointsLoader
+from mg_waypoint_navigation.waypoint import WaypointFileError, WaypointsLoader
 
 
 def _pose(x=0.0, y=0.0):
@@ -61,6 +64,79 @@ def test_invalid_action_is_rejected(tmp_path, action):
         _load(tmp_path, [
             {"index": 0, "pose": _pose(), "on_reached_actions": [action]},
         ])
+
+
+class _StrictMessage:
+    """ROS メッセージと同じく、未知のフィールドと型の誤りを拒否する。"""
+    __slots__ = ("_data",)
+
+    @property
+    def data(self):
+        return self._data
+
+    @data.setter
+    def data(self, value):
+        assert isinstance(value, bool), "The 'data' field must be of type 'bool'"
+        self._data = value
+
+
+@pytest.mark.parametrize("fields, valid", [
+    ({"data": True}, True),
+    (None, True),
+    ({"dat": True}, False),
+    ({"data": "true"}, False),
+    (["data"], False),
+])
+def test_message_fields_are_checked(tmp_path, monkeypatch, fields, valid):
+    monkeypatch.setitem(sys.modules, "strict_msgs", SimpleNamespace(
+        Msg=_StrictMessage, Srv=SimpleNamespace(Request=_StrictMessage)))
+    for action in (
+        {"type": "service", "service": "/foo", "srv_module": "strict_msgs",
+         "srv_class": "Srv", "request": fields},
+        {"type": "publish", "topic": "/foo", "msg_module": "strict_msgs",
+         "msg_class": "Msg", "data": fields},
+    ):
+        waypoints = [
+            {"index": 0, "pose": _pose(), "on_reached_actions": [action]}]
+        if valid:
+            _load(tmp_path, waypoints)
+        else:
+            with pytest.raises(WaypointFileError, match="invalid"):
+                _load(tmp_path, waypoints)
+
+
+@pytest.mark.parametrize("change", [
+    {"pose": None},
+    {"pose": {"position": {"x": 0.0}, "orientation": {"w": 1.0}}},
+    {"pose": _pose(x="a")},
+    {"pose": _pose(x=float("nan"))},
+    {"pose": {"position": {"x": 0.0, "y": 0.0},
+              "orientation": {"x": 0.0, "y": 0.0, "z": 0.0, "w": 0.0}}},
+    {"navigation": {"through_tolerance": "3 m"}},
+    {"navigation": {"is_through_point": "false"}},
+    {"on_reached_actions": None},
+    {"on_reached_actions": [{"countdown_ms": 1}]},
+])
+def test_invalid_structure_is_rejected(tmp_path, change):
+    with pytest.raises(WaypointFileError, match="waypoint index 0"):
+        _load(tmp_path, [{"index": 0, "pose": _pose(), **change}])
+
+
+def test_integer_numbers_become_floats(tmp_path):
+    wl = _load(tmp_path, [{"index": 0, "pose": _pose(x=1),
+                           "navigation": {"through_tolerance": 3}}])
+    assert isinstance(wl.get(0).navigation.through_tolerance, float)
+
+
+def test_all_errors_are_reported_with_readable_waypoints(tmp_path):
+    with pytest.raises(WaypointFileError) as e:
+        _load(tmp_path, [
+            {"index": 0, "pose": None, "on_reached_actions": [
+                {"type": "unknown"}, {"type": "load_map", "planning": "a.yaml"}]},
+            {"index": 1, "pose": _pose(), "on_reached_actions": [{"type": "load_map"}]},
+        ])
+    assert len(e.value.errors) == 3
+    assert [a.planning for a in e.value.waypoints.get(0).on_reached_actions] == ["a.yaml"]
 
 
 @pytest.mark.parametrize("indices", [[0, 2], [0, 0], [1, 2]])
