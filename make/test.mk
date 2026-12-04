@@ -1,7 +1,8 @@
 ##@ テスト (単体テスト・UI 検査・シナリオテスト)
 
 .PHONY: test ui-lint ui-test \
-        scenario-test scenario-test-all scenario-test-attach scenario-validate scenario-env scenario-env-stop scenario-plot
+        scenario-test scenario-test-all scenario-test-attach scenario-validate scenario-env scenario-env-stop scenario-plot \
+        waypoint-validate
 
 # develop コンテナで pytest を実行する (Python のテストのみ。C++ の gtest は colcon test)。
 #   pkg=<パッケージ>  特定パッケージのテストだけ実行する (例: pkg=mg_waypoint_navigation。
@@ -13,6 +14,16 @@ test: ## pytest を実行 [pkg=<パッケージ> OPTS]
 	  "cd /app && \
 	   PYTHONPATH=\$$(find /app -maxdepth 1 -mindepth 1 -type d | tr '\n' ':')\$$(find /app -mindepth 3 -maxdepth 3 -name package.xml -printf '%h:') \
 	   python3 -m pytest $(if $(pkg),$(pkg)/test/,) -v $(OPTS)"
+
+# ウェイポイントのファイルを走行前に検証する (形式、アクション、load_map の地図)。誤りがあれば失敗する。
+#   WAYPOINT=<yaml>  検証するファイル (コンテナ内のパス。省略時は .env の WAYPOINT_PATH)
+#   MAP_DIR=<dir>    load_map の地図を、書かれたパスの代わりに、このディレクトリの同じ名前のファイルで調べる
+#                    (ロボット用のファイルを開発 PC で調べるとき。コンテナ内のパス)
+waypoint-validate: ## ウェイポイントのファイルを検証 [WAYPOINT=<yaml> MAP_DIR=<dir>]
+	@$(COMPOSE) run --rm --no-deps develop bash -c \
+	  'PYTHONPATH=/app/mg_waypoint_navigation:$$PYTHONPATH \
+	   python3 /app/mg_waypoint_navigation/scripts/validate_waypoints.py \
+	   "$(or $(WAYPOINT),$$WAYPOINT_PATH)" $(if $(MAP_DIR),--map-dir "$(MAP_DIR)")'
 
 # mg_ui のフロントエンドの型チェックと lint (node コンテナ内で実行)。
 ui-lint: ## Web UI の型チェックと lint

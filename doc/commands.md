@@ -93,6 +93,7 @@ Gazebo とナビゲーションを起動して合否を判定する。詳細は 
 
 | コマンド | 内容 |
 | :--- | :--- |
+| `make waypoint-validate [WAYPOINT=] [MAP_DIR=]` | ウェイポイントのファイルを走行前に検証する ([検証の内容](../mg_waypoint_navigation/doc/waypoint_format.md#検証)) |
 | `make develop` | develop コンテナをバックグラウンドで起動する (`ATTACH=1` でアタッチ) |
 | `make shell-develop` | develop コンテナの bash に入る (未起動なら起動する) |
 | `make shell svc=<名前>` | 起動中のコンテナの bash に入る |

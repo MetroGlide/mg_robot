@@ -80,6 +80,7 @@ slam_toolbox による SLAM (`make slam`) もある。GNSS を使わない場合
 
 [waypoint-tool](https://github.com/Chu-son/waypoint-tool) で、地図の上にウェイポイントを置き、`waypoint.yaml` を出力する (`WAYPOINT_PATH` に置く)。
 形式と手順は [mg_waypoint_navigation の doc/waypoint_format.md](../mg_waypoint_navigation/doc/waypoint_format.md)。
+出力したら、走行の前に `make waypoint-validate` で検証する ([検証の内容](../mg_waypoint_navigation/doc/waypoint_format.md#検証))。
 地図を位置合わせして回した場合は、同じツールで `gnss_transform.yaml` も出力できる。
 
 ### 事前地図のない区間 (駐車場など)

@@ -54,6 +54,7 @@ make bag-eval-slam SLAM_DIR=<SLAM出力>  # SLAM出力をRTK(GNSS)と比較し�
 make bag-eval-localization BAG=<bag> [GT_DIR=<SLAM出力>]  # 自己位置推定(EKF融合)の評価。滑らかさ・真値との誤差・NEES・AMCL遅延
 tools/scripts/run_localization_variant.sh <名前> [ekf.KEY=V amcl.KEY=V ...]  # 自己位置推定のパラメータ変種をrosbag再生で評価（実機不要。tools/README.md）
 make bag-nav-replay BAG=<bag> START=<秒|時刻> DURATION=<秒> PLANNING_MAP=<yaml> WAYPOINT=<yaml> OUT=<dir>  # 実機のbagでナビをオープンループで再生（停止の原因のコストマップを見る。make bag-eval-nav-replay で実機と比べる。tools/doc/nav_replay.md）
+make waypoint-validate  # ウェイポイントのファイルを走行前に検証（WAYPOINT=<yaml>、開発PCでロボット用の地図を調べるときは MAP_DIR=<dir>）
 make scenario-validate  # シナリオYAMLの静的検証（シミュレータ不要）
 make scenario-test SCENARIO=<名前|パス>  # Gazebo+Nav2を起動して1本実行（ヘッドレス、GUI=1で表示）。詳細は mg_scenario_test/README.md
 make scenario-test-all TIER=smoke  # 回帰テストをスタック起動し直しで一括実行（TIER省略で全件。実装変更後はsmokeを実行）
