@@ -32,7 +32,27 @@ waypoints:
 - `index` は 0 からの連番とする（重複・欠番があると読み込みエラー）。
 - `defaults` を省略した場合は `is_through_point: true` / `through_tolerance: 3.0` になる。**最終ウェイポイントや on_reached_actions を持つウェイポイントも、指定しなければ通過点扱い**（3m 手前で到達とみなしてアクションを実行する）になる。その場で止まってほしい地点は `is_through_point: false` を明示すること。
 - 次の設定は読み込みを拒否せず、警告ログを出す: 隣り合う WP の間隔が後ろの WP の `through_tolerance` より短い通過点（すぐ通過扱いになる）、on_reached_actions を持つ通過点、最終 WP の通過点。
-- 読み込み時に on_reached_actions を検証する（未知の type、必須フィールドの欠落、import できない型の指定はエラー）。不正なファイルは読み込み・reload とも拒否される。
+- 読み込み時に内容を検証する（[検証](#検証)）。
+
+### 検証
+
+シーケンサの起動時と `~/reload_waypoints` で、次を調べる。`make waypoint-validate` は、同じ検証を走行の前に単体で行う。
+
+| 対象 | 誤りの例 | 見つかったとき |
+| :--- | :--- | :--- |
+| 形式 | `index` の重複・欠番、`pose` の欠落、数値でない座標 | ファイルを拒否する |
+| アクション | 未知の `type`、必須フィールドの欠落、import できない型、`request`・`data` のフィールドの名前や型の誤り | ファイルを拒否する |
+| `load_map` の地図 | YAML や画像のファイルがない (拡張子 `.yaml` の書き忘れを含む)、必須のキーがない | 読み込む。ログと `/diagnostics` に ERROR を出す |
+
+- 地図の不備があるまま走ると、到達時の `load_map` が失敗し、**前の地図のまま走り続ける**。走行の前に直す。
+- 地図は書かれたパスのまま調べる。ロボット用のファイルを開発 PC で調べるときは、`MAP_DIR` に地図のディレクトリを渡す (同じ名前のファイルを調べる)。
+
+```bash
+make waypoint-validate
+make waypoint-validate WAYPOINT=/root/ros2_data/<dir>/waypoint.yaml MAP_DIR=/root/ros2_data/<dir>
+```
+
+- サービスやトピックの相手が起動しているか、経路が通れるかは調べない。
 
 ---
 

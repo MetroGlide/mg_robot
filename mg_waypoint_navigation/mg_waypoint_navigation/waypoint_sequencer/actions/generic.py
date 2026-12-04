@@ -5,7 +5,7 @@ import importlib
 
 import rclpy.node
 
-from mg_waypoint_navigation.waypoint import ActionConfig
+from mg_waypoint_navigation.waypoint import ActionConfig, build_message
 from mg_waypoint_navigation.waypoint_sequencer.actions.base import (
     ActionFailed,
     BaseAction,
@@ -29,9 +29,7 @@ class GenericServiceAction(BaseAction):
         self._srv_type = getattr(module, config.srv_class)
 
     def execute(self) -> None:
-        request = self._srv_type.Request()
-        for key, value in self._config.request.items():
-            setattr(request, key, value)
+        request = build_message(self._srv_type.Request, self._config.request)
         response = self._call_service(self._srv_type, self._config.service, request)
         if getattr(response, "success", True) is False:
             raise ActionFailed(
@@ -55,10 +53,7 @@ class GenericPublishAction(BaseAction):
     def execute(self) -> None:
         publisher = self._endpoints.get_publisher(
             self._msg_type, self._config.topic)
-        msg = self._msg_type()
-        for key, value in self._config.data.items():
-            setattr(msg, key, value)
-        publisher.publish(msg)
+        publisher.publish(build_message(self._msg_type, self._config.data))
         self._node.get_logger().debug(
             f"Published to {self._config.topic}: {self._config.data}"
         )

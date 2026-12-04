@@ -10,6 +10,7 @@
 | `waypoint_sequencer_node.py` | シーケンサ。ウェイポイントを読み込み、Nav2 の `navigate_to_pose` に順にゴールを送る |
 | `waypoint_editor_node.py` | RViz2 の対話マーカーで、ウェイポイントを置いて YAML に保存する |
 | `migrate_waypoints.py` | v1 形式のウェイポイントを v2 形式に変換する |
+| `validate_waypoints.py` | ウェイポイントのファイルを走行前に検証する (`make waypoint-validate`。[検証の内容](./doc/waypoint_format.md#検証)) |
 
 ## launch
 
@@ -29,6 +30,7 @@
 | `publish_waypoint_status` | `~/status` を配信するか |
 | `publish_activity` | `~/activity` (走行の「いまの活動」) を配信するか。`false` なら、その入力の購読もしない |
 | `activity_nav_status_topic` | RViz の 2D Goal Pose などシーケンサを通らないゴールの走行を、`~/activity` の `external_goal` として出すための入力。空にすると、その検出だけ止まる |
+| `check_waypoint_maps` | ウェイポイントを読み込むとき、`load_map` の地図を読めるかを調べるか |
 
 ### waypoint_editor.launch.py
 
@@ -69,7 +71,7 @@ GUI の [waypoint-tool](https://github.com/Chu-son/waypoint-tool) でも作れ�
 | Publisher | `~/navigation_mode` | `std_msgs/String` | 次のゴールで使うモードと BT |
 | Publisher | `~/speed_limit` | `std_msgs/Float64` | ウェイポイントで指定した速度の上限 [m/s] (0 は上限なし。transient_local。表示用) |
 | Publisher | `speed_limit_topic` (パラメータ) | `nav2_msgs/SpeedLimit` | ウェイポイントで指定した速度の上限。速度の上限の調停 (`mg_navigation` の `speed_limit_arbiter`) の要求元 `waypoint` へ、変えたときと一定の周期で出す |
-| Publisher | `/diagnostics` | `diagnostic_msgs/DiagnosticArray` | `waypoint_sequencer_node: progress` (`diagnostic_updater`)。走行中に位置が `stall_warn_sec` 進まなければ WARN。集約で `/Robot/Navigation/Sequencer` |
+| Publisher | `/diagnostics` | `diagnostic_msgs/DiagnosticArray` | `waypoint_sequencer_node: progress` (`diagnostic_updater`)。走行中に位置が `stall_warn_sec` 進まなければ WARN。`waypoint_sequencer_node: waypoints`: ウェイポイントを読み込めない、または `load_map` の地図に不備があれば ERROR (走行は止めない)。集約で `/Robot/Navigation/Sequencer` |
 
 操作は Web UI から行う ([mg_ui](../mg_ui/README.md))。
 

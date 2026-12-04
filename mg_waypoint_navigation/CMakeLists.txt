@@ -15,6 +15,7 @@ install(PROGRAMS
   scripts/waypoint_sequencer_node.py
   scripts/waypoint_editor_node.py
   scripts/migrate_waypoints.py
+  scripts/validate_waypoints.py
   DESTINATION lib/${PROJECT_NAME}
 )
 
@@ -23,6 +24,7 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_fsm_transitions test/test_fsm_transitions.py)
   ament_add_pytest_test(test_navigator test/test_navigator.py)
   ament_add_pytest_test(test_waypoints_loader test/test_waypoints_loader.py)
+  ament_add_pytest_test(test_map_check test/test_map_check.py)
   ament_add_pytest_test(test_activity test/test_activity.py)
   ament_add_pytest_test(test_activity_sources test/test_activity_sources.py)
   ament_add_pytest_test(test_bt_recovery_names test/test_bt_recovery_names.py)

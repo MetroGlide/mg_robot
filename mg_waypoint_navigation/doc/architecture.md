@@ -174,7 +174,7 @@ stateDiagram-v2
 | Pub     | `~/navigation_mode`         | `std_msgs/String`                | 次のゴールで使うモードと BT の JSON (`{"mode": "normal", "behavior_tree": "<ファイル名>"}`)。変化したときだけ。transient_local latched |
 | Pub     | `~/speed_limit`             | `std_msgs/Float64`               | ウェイポイントで指定した速度の上限 [m/s] (0 は上限なし)。変化したときだけ。transient_local latched (表示用) |
 | Pub     | `speed_limit_topic` (パラメータ) | `nav2_msgs/SpeedLimit`      | ウェイポイントで指定した速度の上限。速度の上限の調停 (`mg_navigation` の `speed_limit_arbiter`) の要求元 `waypoint` へ、変えたときと `speed_limit_period_sec` ごとに出す |
-| Pub     | `/diagnostics`              | `diagnostic_msgs/DiagnosticArray` | (`diagnostic_updater`)。`waypoint_sequencer_node: progress`: 走行中でなければ OK (`not navigating`)、走行中に位置が `stall_distance` 以上動かない時間が `stall_warn_sec` 以上なら WARN (`no progress for N s`)。values に `stalled_sec` と `number_of_recoveries` (NavigateToPose のフィードバック) |
+| Pub     | `/diagnostics`              | `diagnostic_msgs/DiagnosticArray` | (`diagnostic_updater`)。`waypoint_sequencer_node: progress`: 走行中でなければ OK (`not navigating`)、走行中に位置が `stall_distance` 以上動かない時間が `stall_warn_sec` 以上なら WARN (`no progress for N s`)。values に `stalled_sec` と `number_of_recoveries` (NavigateToPose のフィードバック)。`waypoint_sequencer_node: waypoints`: ウェイポイントを読み込めない、または `load_map` の地図に不備があれば ERROR ([検証](./waypoint_format.md#検証)) |
 
 ### ノードパラメータ
 
@@ -191,6 +191,7 @@ stateDiagram-v2
 | `initial_localization_map` | string | 起動時に map_server が読み込んでいる測位用地図 (`~/loaded_maps` の初期値。`mg_navigation` の bringup が渡す) |
 | `initial_planning_map` | string | 起動時に planning_map_server が読み込んでいる計画用地図 (同上) |
 | `plan_goal_match_tolerance` | double | 経路の終点をゴールのものとみなす距離 [m]（NavFn の `tolerance` 以上にする） |
+| `check_waypoint_maps` | bool | ウェイポイントを読み込むとき、`load_map` の地図を読めるかを調べるか |
 | `stall_distance` | double | 詰まりの検知で、進んだとみなす移動距離 [m] |
 | `stall_warn_sec` | double | 位置が進まない時間がこれ以上になったら `/diagnostics` に WARN を出す [s]。`~/activity` の `no_progress` の判定にも使う (判定は 1 つ) |
 | `speed_limit_topic` | string | ウェイポイントの速度の上限の出し先 (速度の上限の調停の要求元 `waypoint` のトピック) |
