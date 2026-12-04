@@ -21,6 +21,8 @@ export const TOPICS = {
   EVENTS: '/events',
   // 手動の初期姿勢の専用トピック。AMCL 検証ゲートのノードが確かめてから補正する (ないときは中継がそのまま /initialpose へ送る)
   MANUAL_INITIAL_POSE: nodeNs(NODE_NS.LOCALIZATION, '/localization/manual_initial_pose'),
+  // 照合せずに、与えた姿勢のまま補正する手動の初期姿勢
+  MANUAL_INITIAL_POSE_AS_GIVEN: nodeNs(NODE_NS.LOCALIZATION, '/localization/manual_initial_pose_as_given'),
   GOAL_POSE: '/goal_pose',
   NAV_ACTION_STATUS: '/navigate_to_pose/_action/status',
   AMCL_POSE: '/amcl_pose',

@@ -6,6 +6,7 @@ import {
   FlagIcon,
   HomeIcon,
   MinusIcon,
+  PinnedPoseIcon,
   PlusIcon,
   PoseIcon,
   RotateIcon,
@@ -59,6 +60,13 @@ export default function MapToolbar({
             active={interactionMode === "pose_estimate"}
             disabled={disabled}
             onClick={() => toggleMode("pose_estimate")}
+          />
+          <IconButton
+            icon={<PinnedPoseIcon />}
+            title="初期姿勢を照合なしで指定(地図をドラッグ)"
+            active={interactionMode === "pose_estimate_as_given"}
+            disabled={disabled}
+            onClick={() => toggleMode("pose_estimate_as_given")}
           />
           <IconButton
             icon={<FlagIcon />}
