@@ -7,12 +7,13 @@ import rclpy
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup, ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
-from rclpy.qos import QoSDurabilityPolicy, QoSProfile, ReliabilityPolicy
+from rclpy.qos import QoSDurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 
 from ament_index_python.packages import get_package_share_directory
 
 from diagnostic_msgs.msg import DiagnosticStatus
 from diagnostic_updater import DiagnosticStatusWrapper, DiagnosticTask, Updater
+from nav_msgs.msg import Odometry
 from std_msgs.msg import ColorRGBA, Int16
 from std_srvs.srv import Trigger
 from visualization_msgs.msg import Marker, MarkerArray
@@ -35,6 +36,7 @@ from mg_waypoint_navigation.waypoint_sequencer.activity import (
 from mg_waypoint_navigation.waypoint_sequencer.activity import PRIORITY as ACTIVITY_CODES
 from mg_waypoint_navigation.waypoint_sequencer.activity_lamps import load_lamp_table
 from mg_waypoint_navigation.waypoint_sequencer.activity_sources import ActivitySources
+from mg_waypoint_navigation.waypoint_sequencer.distance_meter import DistanceMeter
 from mg_waypoint_navigation.waypoint_sequencer.fsm import WaypointSequencerFSM
 from mg_waypoint_navigation.waypoint_sequencer.health import progress_health, waypoints_health
 from mg_waypoint_navigation.waypoint_sequencer.states import SequencerState
@@ -85,6 +87,7 @@ class WaypointSequencerNode(Node):
         self._declare_parameters()
         self._waypoints_load_error = ""
         self._waypoint_map_errors: List[str] = []
+        self._distance_meter = DistanceMeter()
 
         self._fsm = WaypointSequencerFSM(
             self, trigger_accepts_unstarted_idle=self._trigger_accepts_unstarted_idle)
@@ -120,6 +123,8 @@ class WaypointSequencerNode(Node):
         # 走行中に位置が進まない時間がこれを超えたら、/diagnostics に WARN を出す [s]
         self._stall_warn_sec: float = self.declare_parameter(
             "stall_warn_sec", 30.0).value
+        # 走行距離の積算に使うオドメトリ。空にすると購読も積算もしない
+        self._odom_topic: str = self.declare_parameter("odom_topic", "/odom").value
         # 走行の「いまの活動」(~/activity) を配信するか。false なら購読もしない
         self._publish_activity: bool = self.declare_parameter(
             "publish_activity", True).value
@@ -191,6 +196,9 @@ class WaypointSequencerNode(Node):
         self._reload_srv = self.create_service(
             Trigger, "~/reload_waypoints", self._on_reload_waypoints_srv
         )
+        self._reset_distance_srv = self.create_service(
+            Trigger, "~/reset_distance", self._on_reset_distance_srv
+        )
         self._navigate_to_pose_srv = self.create_service(
             SendGoal, "~/navigate_to_pose", self._on_navigate_to_pose_srv
         )
@@ -215,6 +223,13 @@ class WaypointSequencerNode(Node):
         self._pause_request_sub = self.create_subscription(
             PauseRequest, "~/pause_request", self._on_pause_request, 10
         )
+
+        if self._odom_topic:
+            # 開始・停止などのサービスと実行順を競わないよう、専用のグループで受ける
+            self._odom_sub = self.create_subscription(
+                Odometry, self._odom_topic, self._on_odom, qos_profile_sensor_data,
+                callback_group=MutuallyExclusiveCallbackGroup()
+            )
 
         if self._publish_status:
             self._status_pub = self.create_publisher(
@@ -342,6 +357,14 @@ class WaypointSequencerNode(Node):
         response.message = result.message
         return response
 
+    def _on_reset_distance_srv(self, request: Trigger.Request, response: Trigger.Response):
+        before = self._distance_meter.reset()
+        self._events.info(
+            "sequencer.distance_reset", before=round(before, 1), index=self._fsm.current_index)
+        response.success = True
+        response.message = "OK"
+        return response
+
     def _on_reload_waypoints_srv(self, request: Trigger.Request, response: Trigger.Response):
         if not self._load_path:
             response.success = False
@@ -406,6 +429,12 @@ class WaypointSequencerNode(Node):
                 f"Cannot set index to {msg.data} in state {self._fsm.state.value}"
             )
 
+    def _on_odom(self, msg: Odometry):
+        position = msg.pose.pose.position
+        self._distance_meter.update(
+            position.x, position.y,
+            counting=self._fsm.state in (SequencerState.NAVIGATING, SequencerState.ON_ARRIVING))
+
     def _on_pause_request(self, msg: PauseRequest):
         self._fsm.pause_request(
             requester_id=msg.requester_id,
@@ -427,6 +456,7 @@ class WaypointSequencerNode(Node):
         msg.is_paused = self._fsm.state == SequencerState.SUSPENDED
         msg.pause_requesters = self._fsm.pause_requesters
         msg.distance_remaining = self._fsm.distance_remaining
+        msg.distance_traveled = self._distance_meter.distance
         msg.current_action = self._fsm.current_action
         msg.waiting_trigger = self._fsm.waiting_trigger
         msg.trigger_acceptable = self._fsm.trigger_acceptable
