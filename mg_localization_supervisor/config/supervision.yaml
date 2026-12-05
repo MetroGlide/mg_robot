@@ -227,6 +227,11 @@ recovery:
     # variance_scale_topic と同じトピック
     - type: variance_scale
       params: {topic: /gnss_variance_scale, residual: gnss_vs_ekf}
+    # 推定器を止めるのをやめたら (区間の出口)、GNSS ブリッジの「GNSS を主に使う」状態を戻す。出口のアクションを
+    # 通らずに区間を出たときの戻し忘れを防ぐ
+    - name: gnss_primary_release
+      type: "mg_localization_supervisor.actuators.gnss_primary_release:GnssPrimaryRelease"
+      params: {service: /slam_gnss_nav_bridge/set_gnss_primary}
     # 走行制約 (conduct) の速度の上限を、速度の上限の調停 (mg_navigation の speed_limit_arbiter) の要求元 localization に出す
     # (AMCL 検証ゲートがあるときだけ上限が出る。調停がウェイポイントの上限と小さい方を controller_server に出す)
     - name: speed_limit
