@@ -1,0 +1,8 @@
+# tc20261205_R1 の走行の手順の再現 (故障ではない)。出発地点でオペレータが照合なしで姿勢を与え、出発〜WP3 の地図と
+# 合わない区間は AMCL を止めて GNSS を主に使い、WP3 で AMCL を撒き直して戻す (ウェイポイントの amcl_reseed)。
+# 時刻は再生開始からの経過秒で、WP3 に着いた時刻を区間の終わりにする。
+faults:
+  - {type: set_pose, at: 3.0, pose: {x: -36.18, y: -4.56, yaw: -3.29}, via: manual_as_given}
+  - {type: amcl_off, start: 4.0, end: 135.0}
+  - {type: gnss_primary, start: 4.0, end: 135.0}
+  - {type: amcl_reseed, at: 134.5, std: {xy: 2.5, yaw: 0.3}}
