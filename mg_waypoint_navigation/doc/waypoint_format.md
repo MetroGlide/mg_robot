@@ -145,7 +145,7 @@ make waypoint-validate WAYPOINT=/root/ros2_data/<dir>/waypoint.yaml MAP_DIR=/roo
 - 撒く広さ (`std_xy_m`・`std_yaw_rad`) は、出口での推定姿勢の誤差の目安 (GNSS を使えていれば、区間の長さによらず GNSS の測位の誤差の程度)。広くしすぎると、似た形の所で誤った候補に収束しやすい。
 - 出口で止まったまま、AMCL を収束させたいときは `nomotion_updates` を足す。
 - 出口のアクションを通らずに区間を出ても (途中で止めた、走り直した)、AMCL の休止が終わった時点で、自己位置監視が GNSS を主に使う状態を戻す。
-- 区間の中の WP から走り直すときは、Web UI の「Actions」で AMCL を切り、汎用のサービス呼び出しで `/slam_gnss_nav_bridge/set_gnss_primary` (`std_srvs/srv/SetBool`、`data: true`) を呼んでから始める。
+- 区間の中の WP から走り直すときは、Web UI の「Actions」で AMCL と GNSS primary を切り替えてから始める (AMCL を OFF、GNSS primary を ON)。出口を手で通すときは、同じ所の「Reseed AMCL here」で `amcl_reseed` と同じ手順を行える (waypoint_sequencer の `~/amcl_reseed`)。
 - 地図のない区間でも同じ書き方を使える。地図を切り替えるときは、`load_map` の後に `amcl_reseed` を置く (地図全体に撒く `amcl_reset` より、誤った所に収束しにくい)。
 
 ### type: publish — トピックパブリッシュ

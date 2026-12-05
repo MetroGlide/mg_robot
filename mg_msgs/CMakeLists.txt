@@ -26,6 +26,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "srv/GetPoseGraph.srv"
   "srv/SetNavigationMode.srv"
   "srv/SetSpeedLimit.srv"
+  "srv/AmclReseed.srv"
   DEPENDENCIES builtin_interfaces geometry_msgs std_msgs
 )
 

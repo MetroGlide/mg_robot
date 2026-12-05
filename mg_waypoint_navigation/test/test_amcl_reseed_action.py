@@ -121,3 +121,16 @@ def test_config_round_trip_and_validation():
     for bad in ({'std_xy_m': 0.0}, {'std_yaw_rad': -1.0}, {'nomotion_updates': -1}, {'std_xy_m': True}):
         with pytest.raises(ValueError):
             ActionConfig.from_dict({'type': 'amcl_reseed', **bad}).validate()
+
+
+def test_run_now_reports_success_and_validation_failure(monkeypatch):
+    from mg_waypoint_navigation.waypoint_sequencer import action_executor
+
+    built = []
+    monkeypatch.setattr(action_executor, 'build_action', lambda config, *args: built.append(config) or MagicMock())
+    executor = action_executor.ActionExecutor(MagicMock())
+    ok, _ = executor.run_now(ActionConfig(type='amcl_reseed', std_xy_m=2.5, std_yaw_rad=0.3))
+    assert ok and built[0].type == 'amcl_reseed'
+    ok, message = executor.run_now(ActionConfig(type='amcl_reseed', std_xy_m=0.0, std_yaw_rad=0.3))
+    assert not ok and 'std_xy_m' in message
+    assert len(built) == 1

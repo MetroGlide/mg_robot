@@ -5,7 +5,7 @@ import json
 import os
 import threading
 import time
-from typing import Callable, List, Optional, Set
+from typing import Callable, List, Optional, Set, Tuple
 
 import rclpy.node
 from rclpy.qos import QoSDurabilityPolicy, QoSProfile, ReliabilityPolicy
@@ -14,6 +14,7 @@ from std_msgs.msg import String
 from mg_utils.event_log import EventLog
 from mg_waypoint_navigation.waypoint import (
     NAVIGATION_MODES,
+    ActionConfig,
     NavigationConfig,
     Waypoint,
     WaypointList,
@@ -235,6 +236,10 @@ class WaypointSequencerFSM:
     @property
     def map_loader(self):
         return self._executor.map_loader
+
+    def run_action_now(self, config: ActionConfig) -> Tuple[bool, str]:
+        """1 つのアクションを今すぐ実行する (Web UI などからの手動の実行。走行の状態は変えない)。"""
+        return self._executor.run_now(config)
 
     def _publish_navigation_mode(self) -> None:
         """次のゴールで使うナビゲーションモードと BT のファイル名を JSON で配信する。"""
