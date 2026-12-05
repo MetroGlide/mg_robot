@@ -9,9 +9,13 @@ export const SERVICES = {
   WAYPOINT_LOAD_MAP: nodeNs(NODE_NS.WAYPOINT_SEQUENCER, '/load_map'),
   WAYPOINT_SET_NAVIGATION_MODE: nodeNs(NODE_NS.WAYPOINT_SEQUENCER, '/set_navigation_mode'),
   WAYPOINT_SET_SPEED_LIMIT: nodeNs(NODE_NS.WAYPOINT_SEQUENCER, '/set_speed_limit'),
+  // ウェイポイントの amcl_reseed と同じ手順 (撒き直して AMCL を戻し、GNSS を主に使う状態を戻す)
+  WAYPOINT_AMCL_RESEED: nodeNs(NODE_NS.WAYPOINT_SEQUENCER, '/amcl_reseed'),
   // ウェイポイントの amcl_on / amcl_off と同じ要求元として、AMCL のゲートを切り替える
   AMCL_GATE_WAYPOINT: '/amcl_gate_arbiter/waypoint/change_publish_state',
   GNSS_CHANGE_PUBLISH_STATE: '/slam_gnss_nav_bridge/change_publish_state',
+  // GNSS を主に使う状態 (単独測位も使う) の入り切り。地図と合わない区間の入口と同じ
+  GNSS_SET_PRIMARY: '/slam_gnss_nav_bridge/set_gnss_primary',
   AMCL_REINITIALIZE_GLOBAL: '/reinitialize_global_localization',
   GNSS_AMCL_REINIT: '/gnss_amcl_initializer_node/request_reinit',
   // AMCL 検証ゲートに地図照合を 1 回求める (gate=true の構成。GNSS による初期化ノードは起動しない)

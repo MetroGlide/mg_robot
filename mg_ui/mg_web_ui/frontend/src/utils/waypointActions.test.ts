@@ -3,6 +3,7 @@ import {
   buildMessageTemplate,
   describeAmclGate,
   describeGnssGate,
+  parseReseedRequest,
   describeServiceResponse,
   describeVerifyResponse,
   GOAL_BT_OPTIONS,
@@ -184,6 +185,21 @@ describe("describeGnssGate", () => {
     expect(describeGnssGate(null).label).toBe("UNKNOWN");
     expect(describeGnssGate(true).label).toBe("ON");
     expect(describeGnssGate(false).label).toBe("OFF");
+  });
+});
+
+describe("parseReseedRequest", () => {
+  it("accepts positive widths", () => {
+    expect(parseReseedRequest("2.5", "0.3")).toEqual({
+      ok: true,
+      request: { std_xy_m: 2.5, std_yaw_rad: 0.3, nomotion_updates: 0 },
+    });
+  });
+  it("rejects empty, zero and negative widths", () => {
+    expect(parseReseedRequest("", "0.3").ok).toBe(false);
+    expect(parseReseedRequest("0", "0.3").ok).toBe(false);
+    expect(parseReseedRequest("2.5", "-1").ok).toBe(false);
+    expect(parseReseedRequest("abc", "0.3").ok).toBe(false);
   });
 });
 
