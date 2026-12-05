@@ -83,7 +83,7 @@ GUI の [waypoint-tool](https://github.com/Chu-son/waypoint-tool) でも作れ�
 
 ## ウェイポイントの形式
 
-YAML (v2.0)。各ウェイポイントの位置と、到達時のアクション (`service`、`publish`、`load_map`、`amcl_reset`、`wait`、`wait_trigger`、`set_navigation_mode`、`set_speed_limit` の 8 種) を書く。AMCL の入/切などは、`service` で指定する。
+YAML (v2.0)。各ウェイポイントの位置と、到達時のアクション (`service`、`publish`、`load_map`、`amcl_reset`、`amcl_reseed`、`wait`、`wait_trigger`、`set_navigation_mode`、`set_speed_limit` の 9 種) を書く。AMCL の入/切などは、`service` で指定する。
 形式と、v1 からの変換は [doc/waypoint_format.md](./doc/waypoint_format.md)。`waypoint_tool/` に、waypoint-tool 用のスキーマとテンプレート (ウェイポイントと `gnss_transform.yaml` の出力) がある。
 
 ## Behavior Tree

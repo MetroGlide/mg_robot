@@ -16,6 +16,7 @@ from mg_waypoint_navigation.waypoint_sequencer.actions import (
 from mg_waypoint_navigation.waypoint_sequencer.costmap_mode import (
     CostmapModeSwitcher,
 )
+from mg_waypoint_navigation.waypoint_sequencer.estimator_reseed import ReseedSupport
 from mg_waypoint_navigation.waypoint_sequencer.map_loader import MapLoader
 from mg_waypoint_navigation.waypoint_sequencer.speed_limit import (
     SpeedLimitRequester,
@@ -36,6 +37,7 @@ class ActionExecutor:
         self._map_loader = MapLoader(node, self._endpoints)
         self._costmap_switcher = CostmapModeSwitcher(node, self._endpoints)
         self._speed_limiter = SpeedLimitRequester(node)
+        self._reseed_support = ReseedSupport(node)
         self._thread: threading.Thread | None = None
         self._current_action: str = ""
 
@@ -72,7 +74,7 @@ class ActionExecutor:
                     build_action(
                         config, self._node, self._endpoints,
                         self._map_loader, self._costmap_switcher,
-                        self._speed_limiter,
+                        self._speed_limiter, self._reseed_support,
                     ).execute()
                 except Exception as e:
                     self._events.error(

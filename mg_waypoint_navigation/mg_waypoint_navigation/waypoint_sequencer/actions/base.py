@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from mg_waypoint_navigation.waypoint_sequencer.costmap_mode import (
         CostmapModeSwitcher,
     )
+    from mg_waypoint_navigation.waypoint_sequencer.estimator_reseed import ReseedSupport
     from mg_waypoint_navigation.waypoint_sequencer.map_loader import MapLoader
     from mg_waypoint_navigation.waypoint_sequencer.speed_limit import (
         SpeedLimitRequester,
@@ -104,6 +105,7 @@ class BaseAction(abc.ABC):
         map_loader: Optional[MapLoader] = None,
         costmap_switcher: Optional[CostmapModeSwitcher] = None,
         speed_limiter: Optional[SpeedLimitRequester] = None,
+        reseed_support: Optional[ReseedSupport] = None,
     ):
         self._config = config
         self._node = node
@@ -111,6 +113,7 @@ class BaseAction(abc.ABC):
         self._map_loader = map_loader
         self._costmap_switcher = costmap_switcher
         self._speed_limiter = speed_limiter
+        self._reseed_support = reseed_support
 
     @abc.abstractmethod
     def execute(self) -> None:

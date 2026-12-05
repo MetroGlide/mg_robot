@@ -37,6 +37,9 @@ _ROS2_MODULES = [
     "mg_msgs.srv",
     "localization_supervisor_msgs",
     "localization_supervisor_msgs.msg",
+    "localization_supervisor_msgs.srv",
+    "rclpy.duration",
+    "rclpy.time",
     "builtin_interfaces",
     "builtin_interfaces.msg",
 ]

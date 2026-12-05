@@ -111,8 +111,42 @@ make waypoint-validate WAYPOINT=/root/ros2_data/<dir>/waypoint.yaml MAP_DIR=/roo
 
 - 区間の中は、ホイールオドメトリと GNSS で走る。自己位置監視は AMCL の休止として扱い、AMCL とスキャンの判定を外し、照合も補正も復旧もしない ([mg_localization_supervisor](../../mg_localization_supervisor/README.md#amcl-のゲートの調停-amcl_gate_arbiter))。
 - 出口で `data: true` を送ると、自己位置監視が地図照合で確かめてから AMCL を戻す。出口の WP は、地図のある側の、スキャンが地図とよく合う (特徴の多い) 所に置く。照合で決まらない間は、ホイールオドメトリと GNSS のまま走りながら照合を続ける。
+- 出口が照合では決めにくい所 (環境が日によって変わる、似た形が並ぶ) なら、`data: true` の代わりに [`amcl_reseed`](#type-amcl_reseed--amcl-の撒き直し-区間の出口) を使う (照合を待たずに、今の推定姿勢の周りに AMCL を撒き直して戻す)。
 - 入口・出口の WP は、アクションのために一旦止まる。止まってよい所に置く。
 - 途中の WP から走り直すとき (`~/set_next_waypoint_index`) は、入口のアクションを通らない。区間の中から走り直すときは、Web UI の「Actions」で AMCL を切ってから始める。
+
+#### 例: 地図と合わない区間を GNSS を主に使って走る
+
+環境が日によって変わり、スキャンが地図と合わない区間は、AMCL を止め、GNSS を主に使って走り、出口で AMCL を撒き直して戻す。出発地点から始まる区間なら、入口のアクションは出発地点の WP (`wait_trigger` の所) に書く。
+
+```yaml
+- index: 0                 # 入口 (出発地点)
+  on_reached_actions:
+    - type: service        # AMCL を止める
+      service: /amcl_gate_arbiter/waypoint/change_publish_state
+      srv_module: std_srvs.srv
+      srv_class: SetBool
+      request: {data: false}
+    - type: service        # GNSS を主に使う
+      service: /slam_gnss_nav_bridge/set_gnss_primary
+      srv_module: std_srvs.srv
+      srv_class: SetBool
+      request: {data: true}
+    - type: wait_trigger
+...
+- index: 3                 # 出口 (スキャンが地図と合い始める所)
+  on_reached_actions:
+    - type: amcl_reseed    # 撒き直して AMCL を戻し、GNSS を主に使う状態も戻す
+      std_xy_m: 2.5
+      std_yaw_rad: 0.3
+```
+
+- 区間の中は、単独測位も使う ([GNSS を主に使う状態](../../slam_gnss_2d/doc/nav_bridge.md#gnss-を主に使う状態))。通常の採否のままだと、単独測位しか得られない日に GNSS をすべて捨て、オドメトリだけで走って破綻する。
+- 撒く広さ (`std_xy_m`・`std_yaw_rad`) は、出口での推定姿勢の誤差の目安 (GNSS を使えていれば、区間の長さによらず GNSS の測位の誤差の程度)。広くしすぎると、似た形の所で誤った候補に収束しやすい。
+- 出口で止まったまま、AMCL を収束させたいときは `nomotion_updates` を足す。
+- 出口のアクションを通らずに区間を出ても (途中で止めた、走り直した)、AMCL の休止が終わった時点で、自己位置監視が GNSS を主に使う状態を戻す。
+- 区間の中の WP から走り直すときは、Web UI の「Actions」で AMCL を切り、汎用のサービス呼び出しで `/slam_gnss_nav_bridge/set_gnss_primary` (`std_srvs/srv/SetBool`、`data: true`) を呼んでから始める。
+- 地図のない区間でも同じ書き方を使える。地図を切り替えるときは、`load_map` の後に `amcl_reseed` を置く (地図全体に撒く `amcl_reset` より、誤った所に収束しにくい)。
 
 ### type: publish — トピックパブリッシュ
 
@@ -151,7 +185,32 @@ make waypoint-validate WAYPOINT=/root/ros2_data/<dir>/waypoint.yaml MAP_DIR=/roo
 - type: amcl_reset
 ```
 
-`/reinitialize_global_localization` (std_srvs/Empty) を呼び出す。
+`/reinitialize_global_localization` (std_srvs/Empty) を呼び出す (地図全体に粒子を撒く)。
+
+### type: amcl_reseed — AMCL の撒き直し (区間の出口)
+
+```yaml
+- type: amcl_reseed
+  std_xy_m: 2.5
+  std_yaw_rad: 0.3
+  nomotion_updates: 0
+```
+
+| フィールド         | 型    | 説明                                                                 |
+| ------------------ | ----- | -------------------------------------------------------------------- |
+| `std_xy_m`         | float | 撒く広さ (位置の標準偏差) [m]。正の値 (省略可)                       |
+| `std_yaw_rad`      | float | 撒く向きの広さ (標準偏差) [rad]。正の値 (省略可)                     |
+| `nomotion_updates` | int   | 撒き直した後、止まったままで AMCL を更新させる回数 (省略で 0)       |
+
+AMCL を止めた区間の出口で、照合を待たずに、今の推定姿勢 (融合の結果) の周りに AMCL を撒き直して戻す。UI の位置指定と同じ立場で、与える姿勢の誤差を広さで表す。順に次を行う。
+
+1. 自己位置監視の `/localization_supervisor_node/reseed_estimator` に撒き直しを求める (AMCL を止めている間なので予約になる。[motion_gate.md](../../localization_supervisor/doc/motion_gate.md#撒き直して戻す))。自己位置監視 (AMCL 検証ゲート) がない構成では、TF の map→base_footprint の姿勢を、広さを共分散にして `/initialpose` に送る
+2. ゲートの調停のウェイポイントの窓口で AMCL を戻す (`amcl_on`)。自己位置監視は、照合の代わりに撒き直して、すぐに AMCL を EKF に戻す
+3. GNSS ブリッジの `/slam_gnss_nav_bridge/set_gnss_primary` に `false` を送る (GNSS を主に使う状態を戻す)
+4. `nomotion_updates` の回数だけ、AMCL の `/request_nomotion_update` を呼ぶ
+
+- 直前 (例: 10 秒) に GNSS ブリッジの出力 (`/odom/gps`) が届いていなければ、イベント `action.reseed_without_gnss` を出す (オドメトリだけで走ってきたので、推定姿勢の誤差が広さより大きいおそれ)。広さは自動では変えない。
+- 撒き直してから地図照合で確かめるまでは、自己位置監視の走行制約が疑義になり、余裕距離の短い所で減速する。
 
 ### type: wait — 待機
 

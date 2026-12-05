@@ -83,6 +83,7 @@ class TestArrivalActions:
         ('load_map', '地図切り替えを実行中'),
         ('wait', '待機中'),
         ('amcl_reset', '自己位置をリセット中'),
+        ('amcl_reseed', '自己位置の推定を撒き直し中'),
         ('set_navigation_mode', '走行モードを切り替え中'),
     ])
     def test_known_action(self, action, text):
