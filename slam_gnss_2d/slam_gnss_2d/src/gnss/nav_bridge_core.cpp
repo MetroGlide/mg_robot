@@ -77,6 +77,16 @@ double ApplyVarianceScale(double variance, double scale) {
   return variance * std::max(scale, 1.0);
 }
 
+PositionQualityConfig WithGnssPrimary(const PositionQualityConfig& base, const GnssPrimaryConfig& primary) {
+  PositionQualityConfig config = base;
+  config.accept_single = true;
+  config.single_scale = primary.single_scale;
+  config.max_covariance_threshold = primary.max_covariance_threshold;
+  return config;
+}
+
+double EffectiveVarianceScale(bool gnss_primary, double scale) { return gnss_primary ? 1.0 : scale; }
+
 namespace {
 
 double Distance(Point2 a, Point2 b) { return std::hypot(a.x - b.x, a.y - b.y); }
