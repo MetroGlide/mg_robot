@@ -10,6 +10,6 @@ depth_module.depth_profile: 848x480x6
 depth_module.infra_profile: 848x480x6
 
 # 深度の対応づけと投光。書かなければカメラの今の値のまま。実機で比べて決めたら書く
-# depth_module.visual_preset: 3      # 0 Custom, 1 Default, 2 Hand, 3 High Accuracy, 4 High Density, 5 Medium Density
+depth_module.visual_preset: 3 # 0 Custom, 1 Default, 2 Hand, 3 High Accuracy, 4 High Density, 5 Medium Density
 # depth_module.emitter_enabled: 1    # 赤外の投光 0 切, 1 入
 # depth_module.laser_power: 150.0    # 投光の強さ [mW] (0〜360)
