@@ -29,6 +29,7 @@
 | `/slam_gnss_2d/anchor` | `sensor_msgs/NavSatFix` (transient_local) | アンカーの緯度経度。外部のノードと Web UI が、地図の絶対位置を知るため |
 | `~/change_publish_state` | `std_srvs/SetBool` | `/odom/gps` の配信を止める・再開する (ウェイポイントの `gps_on` / `gps_off` が使う)。ノード名 `slam_gnss_nav_bridge` なら `/slam_gnss_nav_bridge/change_publish_state` |
 | `~/publish_state` | `std_msgs/Bool` (transient_local) | 配信の状態。起動時と、切り替えたときだけ配信する |
+| `~/set_gnss_primary` | `std_srvs/SetBool` | GNSS を主に使う状態の入り切り ([GNSS を主に使う状態](#gnss-を主に使う状態))。ウェイポイントの区間の入口と出口、自己位置監視の戻し忘れの防止が使う |
 
 ### 診断とイベント
 
@@ -45,6 +46,7 @@ GNSS を地図に使えているか (採用しているか) を、診断 `slam_g
 
 採用の有無が変わったときだけ、イベント `gnss.adoption_changed` (`adopting`、`reason`) を出す ([doc/monitoring.md](../../doc/monitoring.md)。このパッケージは `mg_*` に依存しないので、書式を自分で守っている)。
 GNSS の移動がオドメトリと食い違って出すのを止めたとき `gnss.motion_rejected` (`x`、`y`)、再開したとき `gnss.motion_resumed` を出す。
+GNSS を主に使う状態を切り替えたとき `gnss.primary_changed` (`enabled`) を出す。診断の値 `gnss_primary` に今の状態を出し、`gnss_primary.warn_after_sec` を超えて続いたら `WARN` (`GNSS primary for a long time (not restored?)`) にする。
 
 ## 出す測位の間引き
 
@@ -100,6 +102,16 @@ GNSS と他の情報源の残差から、GNSS の自己申告より実際の誤�
 - トピックが空なら購読しない。止めるときは、自己位置監視の対処 `variance_scale` も無効にする。自己位置監視は、自分が配信した倍率がかかったものとして GNSS の分散を割り戻すので、ここだけを空にすると GNSS の誤差を小さく見積もる
 - `variance_scale_max` は、自己位置監視の `residuals` の `max_scale` 以上にする (小さいと、かかる倍率が配信した倍率より小さくなり、同じ食い違いが起きる)
 - 将来の拡張: 地図の歪みによる場所ごとのずれを、前もって分散に足す案が [doc/ideas](../../doc/ideas/gnss_map_distortion.md) にある
+- [GNSS を主に使う状態](#gnss-を主に使う状態) の間は、倍率をかけない
+
+### GNSS を主に使う状態
+
+地図と合わない区間・地図のない区間を、AMCL を止めてホイールオドメトリと GNSS で走る間は、ほかに絶対位置の拠り所が無い。通常の採否 (申告の悪い単独測位を使わない) のままだと、単独測位しか得られない日には GNSS をすべて捨て、オドメトリだけで走って破綻する。`~/set_gnss_primary` (`true`) の間は、次のようにする。
+
+- 単独測位を使い (`accept_single` によらない)、係数を `gnss_primary.single_scale`、採否の上限を `gnss_primary.max_covariance_threshold` に置き換える。RTK Fix・Float の下限と係数は変えない。
+- [外からの分散の倍率](#外からの分散の倍率) をかけない。区間では EKF 自体が GNSS に従うので、GNSS と EKF の残差は GNSS の誤差を表さず、倍率で GNSS を弱めるとオドメトリだけで走ることになるため。自己位置監視は、倍率がかかったものとして GNSS の分散を割り戻し続けるが、AMCL を止めている間 (休止) の判定は通知だけで、除外も復旧もしないので、走行には影響しない。
+
+区間の入口のウェイポイントで `true`、出口で `false` にする ([waypoint_format.md](../../mg_waypoint_navigation/doc/waypoint_format.md))。出口を通らずに区間を出たとき (途中で走行を止めた、走り直した) の戻し忘れは、自己位置監視の出力部 `gnss_primary_release` が、AMCL の休止が終わったときに `false` を送って防ぐ ([mg_localization_supervisor](../../mg_localization_supervisor/README.md))。
 
 ### アンテナの位置の補正
 
@@ -132,6 +144,8 @@ TF が無い、または `yaw_max_age_sec` より古いときは、アンテナ�
 | `motion_tolerance_m` / `motion_tolerance_ratio` | GNSS の移動量とオドメトリの移動量の差の許容 (`m + ratio × 移動量`)。`m` が負なら比べない |
 | `motion_resume_consecutive` | 食い違った後、続けて合う測位がこの数揃ったら、出すのを再開する |
 | `max_covariance_threshold` | 配信を許す最大の共分散 (2σ²) [m²] |
+| `gnss_primary.single_scale` / `gnss_primary.max_covariance_threshold` | GNSS を主に使う間の、単独測位の係数と採否の上限 (既定は通常の値と同じ) |
+| `gnss_primary.warn_after_sec` | GNSS を主に使う状態がこの時間を超えて続いたら、診断を `WARN` にする [s] (0 以下なら見ない) |
 | `adoption_timeout_sec` | 使える測位がこの時間なければ、診断を `not_adopting_level` にする [s] |
 | `not_adopting_level` | 使える測位が無いときの診断のレベル (`warn` / `ok`)。停止中は方位を求められないなど、無いのが正常な環境で `ok` にする |
 | `lever_arm_compensation` | アンテナの位置を、車体の中心の位置に直す |
