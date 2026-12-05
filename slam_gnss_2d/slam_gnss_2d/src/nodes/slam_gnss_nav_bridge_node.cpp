@@ -173,6 +173,9 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
     state_qos.transient_local();
     publish_state_pub_ = create_publisher<std_msgs::msg::Bool>("~/publish_state", state_qos);
     publish_publish_state();
+    // GNSS を主に使う状態の現在値 (同じく起動時と切り替えたときだけ配信する)
+    gnss_primary_state_pub_ = create_publisher<std_msgs::msg::Bool>("~/gnss_primary_state", state_qos);
+    publish_gnss_primary_state();
 
     // /odom/gps の配信の有効・無効 (ウェイポイントの gps_on / gps_off から使う)
     publish_service_ = create_service<std_srvs::srv::SetBool>(
@@ -282,6 +285,7 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
     }
     gnss_primary_ = enabled;
     gnss_primary_since_ = enabled ? std::optional<rclcpp::Time>(now()) : std::nullopt;
+    publish_gnss_primary_state();
     RCLCPP_INFO(get_logger(), "evt=gnss.primary_changed enabled=%s", enabled ? "true" : "false");
   }
 
@@ -353,6 +357,7 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
   rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr odom_pub_;
   rclcpp::Publisher<sensor_msgs::msg::NavSatFix>::SharedPtr anchor_pub_;
   rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr publish_state_pub_;
+  rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr gnss_primary_state_pub_;
   rclcpp::Subscription<std_msgs::msg::Float64>::SharedPtr variance_scale_sub_;
   rclcpp::Subscription<ublox_msgs::msg::NavPVT>::SharedPtr navpvt_sub_;
   rclcpp::Subscription<sensor_msgs::msg::NavSatFix>::SharedPtr navsatfix_sub_;
@@ -385,6 +390,12 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
       RCLCPP_ERROR(get_logger(), "Failed to read transform file: %s", e.what());
       return false;
     }
+  }
+
+  void publish_gnss_primary_state() {
+    std_msgs::msg::Bool msg;
+    msg.data = gnss_primary_;
+    gnss_primary_state_pub_->publish(msg);
   }
 
   void publish_publish_state() {

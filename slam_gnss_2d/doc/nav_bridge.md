@@ -29,7 +29,8 @@
 | `/slam_gnss_2d/anchor` | `sensor_msgs/NavSatFix` (transient_local) | アンカーの緯度経度。外部のノードと Web UI が、地図の絶対位置を知るため |
 | `~/change_publish_state` | `std_srvs/SetBool` | `/odom/gps` の配信を止める・再開する (ウェイポイントの `gps_on` / `gps_off` が使う)。ノード名 `slam_gnss_nav_bridge` なら `/slam_gnss_nav_bridge/change_publish_state` |
 | `~/publish_state` | `std_msgs/Bool` (transient_local) | 配信の状態。起動時と、切り替えたときだけ配信する |
-| `~/set_gnss_primary` | `std_srvs/SetBool` | GNSS を主に使う状態の入り切り ([GNSS を主に使う状態](#gnss-を主に使う状態))。ウェイポイントの区間の入口と出口、自己位置監視の戻し忘れの防止が使う |
+| `~/set_gnss_primary` | `std_srvs/SetBool` | GNSS を主に使う状態の入り切り ([GNSS を主に使う状態](#gnss-を主に使う状態))。ウェイポイントの区間の入口と出口、自己位置監視の戻し忘れの防止、Web UI が使う |
+| `~/gnss_primary_state` | `std_msgs/Bool` (transient_local) | GNSS を主に使う状態か。起動時と、切り替えたときだけ配信する (Web UI が表示する) |
 
 ### 診断とイベント
 
