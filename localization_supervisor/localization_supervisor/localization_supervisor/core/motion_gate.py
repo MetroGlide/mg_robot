@@ -12,6 +12,11 @@ MapMatcher.decide で照合して (重いので別のスレッドで)、次の�
 走行の手順が推定器を意図して止めている間は suspend で止める (照合も補正もせず、推定器を融合に入れない)。
 resume でやめると、閉じたまま照合して決めてから開ける。決着は検証要求と同じく、番号と結果 (last_verify) で出す
 (推定器を戻すときの姿勢の跳びを、走行側が照合の結果として受け取れるように)。
+
+reseed は、走行の手順が推定器を撒き直させる (地図と合わない区間・地図のない区間の出口で、照合を待たずに推定器を戻す)。
+融合の結果の姿勢を中心に、与えた広さで推定器だけを撒き直し、すぐに開ける (手動の初期姿勢を照合せずに使うときと同じ立場)。
+止めている間に受けたら予約し、resume のときに、照合の代わりに撒き直す。撒き直した後は、照合で確かめるまで
+撒き直しの広さ (reseed_error_m) を誤差の見込みとして出す。
 """
 import enum
 import math
@@ -32,6 +37,8 @@ from .snapshot import DistanceFieldCache, Snapshot
 
 CONTINUATION = 'continuation'
 MANUAL = 'manual'
+# 走行の手順による推定器の撒き直し
+RESEED = 'reseed'
 # 走行側からの検証要求の照合
 VERIFY = 'verify'
 # 推定器を止めるのをやめた後の照合
@@ -94,6 +101,11 @@ class GateSettings:
     # 補正する姿勢の標準偏差
     reset_std_m: float = 0.1
     reset_std_yaw_rad: float = 0.05
+    # 撒き直し (reseed) の広さの上限 (誤った候補に収束しやすくなるので、要求が広すぎても抑える)
+    reseed_max_std_m: float = 5.0
+    reseed_max_std_yaw_rad: float = 1.0
+    # 撒き直しの予約を捨てるまでの時間 [s] (推定器を止めるのをやめないまま、予約が残らないように)
+    reseed_expire_sec: float = 30.0
     # 初期全周探索 (設定の initial_search があるとき) に使う GNSS の申告の精度の上限と、続けて満たす標本の数
     initial_gnss_max_std_m: float = 5.0
     initial_gnss_consecutive: int = 2
@@ -191,7 +203,7 @@ def run_match(matcher: MapMatcher, request: MatchRequest) -> MatchDecision:
 
 @dataclass
 class ResetCommand:
-    """姿勢補正。targets は 'all' (推定器と融合) か 'fused' (融合だけ)。"""
+    """姿勢補正。targets は 'all' (推定器と融合)、'fused' (融合だけ)、'estimator' (推定器だけ)。"""
     pose: Pose2
     cov: np.ndarray
     targets: str
@@ -301,6 +313,9 @@ class MotionGate:
         self._scan_stale = False
         # 推定器を止めるのをやめた後の照合で決まるのを待っている検証の番号
         self._resume_verify: Optional[int] = None
+        # 撒き直しの要求 (標準偏差 [m], [rad], 受けた時刻) と、撒き直してから照合で確かめるまでの誤差の見込み [m]
+        self._reseed: Optional[Tuple[float, float, float]] = None
+        self.reseed_error_m: Optional[float] = None
 
     # ------------------------------------------------------------------ 外から
 
@@ -312,6 +327,24 @@ class MotionGate:
         self._manual = pose
         self._manual_as_given = as_given
         self._generation += 1
+
+    def reseed(self, t: float, std_xy_m: float, std_yaw_rad: float) -> Tuple[bool, str]:
+        """走行の手順が推定器の撒き直しを求めた。止めている間なら予約し、やめたとき (resume) に照合の代わりに撒き直す。
+
+        止めていなければ、次の周期に撒き直す。広さは上限 (reseed_max_std_m, reseed_max_std_yaw_rad) に収める。
+        """
+        if not (std_xy_m > 0.0 and std_yaw_rad > 0.0):
+            return False, 'std must be positive'
+        s = self.settings
+        std_xy = min(std_xy_m, s.reseed_max_std_m)
+        std_yaw = min(std_yaw_rad, s.reseed_max_std_yaw_rad)
+        self._reseed = (std_xy, std_yaw, t)
+        self._pending.append(GateEvent('reseed_requested', 'info', {
+            'std_xy_m': round(std_xy, 3), 'std_yaw_rad': round(std_yaw, 3),
+            'reserved': self.state == GateState.SUSPENDED}))
+        if self.state != GateState.SUSPENDED:
+            self._generation += 1
+        return True, 'reserved until resume' if self.state == GateState.SUSPENDED else 'reseeding'
 
     def request_verify(self, t: float) -> Optional[int]:
         """走行側からの検証要求。受け付ければ番号を返す (間隔の下限より早い・待っている要求があれば None)。
@@ -358,6 +391,10 @@ class MotionGate:
         self._generation += 1
         self._correction = None
         self._manual = None
+        if self._reseed is not None:
+            self._reseed = None
+            self._pending.append(GateEvent('reseed_dropped', 'warn', {'reason': 'suspended'}))
+        self.reseed_error_m = None
         self._extra = {}
         self._escalated = False
         self._undecided_hold_since = None
@@ -371,6 +408,13 @@ class MotionGate:
     def resume(self, t: float) -> None:
         """推定器を止めるのをやめた。閉じたまま照合して決めてから開ける (検証要求の番号を振って、決着を出す)。"""
         if self.state != GateState.SUSPENDED:
+            return
+        if self._reseed is not None:
+            # 照合の代わりに、次の周期に撒き直して開ける
+            self.state = GateState.CLOSED
+            self._closed_since = (t, self._odometer)
+            self._generation += 1
+            self._pending.append(GateEvent('gate_resumed', 'info', {'verify_id': None, 'reseed': True}))
             return
         self.state = GateState.CLOSED
         self._closed_since = (t, self._odometer)
@@ -431,20 +475,30 @@ class MotionGate:
         self._watch_map(snapshot, out)
         self._buffer_scan(snapshot)
         stale = self._watch_scan_age(snapshot, out)
+        if self._reseed is not None and t - self._reseed[2] > s.reseed_expire_sec:
+            self._reseed = None
+            out.events.append(GateEvent('reseed_dropped', 'warn', {'reason': 'expired'}))
         if self.state == GateState.SUSPENDED:
             # スキャンは溜め続ける (やめた直後に照合できるように)。手動の初期姿勢は照合できないので捨てる
             if self._manual is not None:
                 self._manual = None
                 out.events.append(GateEvent('manual_pose_ignored', 'warn', {'reason': 'suspended'}))
             return self._finish(out)
+        if self._reseed is not None:
+            std_xy, std_yaw, _ = self._reseed
+            self._reseed = None
+            fused = self._pose_now(snapshot, s.fused)
+            if fused is None:
+                out.events.append(GateEvent('reseed_dropped', 'warn', {'reason': 'no fused pose'}))
+                if self.state == GateState.CLOSED:
+                    # 予約で照合を始めていないので、ここから照合で決める
+                    self._next_match = t
+            else:
+                self._cancel_verifies()
+                self._apply_reseed(t, fused, std_xy, std_yaw, motion, out)
         if self._manual is not None and self._manual_as_given:
             given, self._manual = self._manual, None
-            # 待っている検証は、補正する前の推定器の標本で照合してしまうので、「決まらない」で返す
-            for number in (self._verify_pending, self._resume_verify):
-                if number is not None:
-                    self._verify_undecided = number
-            self._verify_pending = None
-            self._resume_verify = None
+            self._cancel_verifies()
             self._apply_manual(t, given, given, motion, snapshot, out, checked=False)
         self._count_initial_gnss(t, snapshot)
         out.evidences = {c.name: c.detector.evaluate(snapshot) for c in self.config.closers}
@@ -654,6 +708,7 @@ class MotionGate:
 
     def _open(self, t: float, how: str, out: GateStep, pose: Pose2, motion: Pose2) -> None:
         self.state = GateState.OPEN
+        self.reseed_error_m = None
         self._anchor = _Anchor(pose, motion, self._odometer)
         self._last_confirm_odometer = self._odometer
         self._grace_until = (t + self.settings.grace_after_reset_sec,
@@ -872,6 +927,7 @@ class MotionGate:
                 return
             if adopted:
                 self._anchor = _Anchor(request.candidates[estimator].pose, request.motion, request.odometer)
+                self.reseed_error_m = None
                 out.events.append(GateEvent('pose_confirmed', 'info', _pose_fields(target)))
             elif estimator not in decision.same:
                 self._close(t, 'confirm', out, result=decision.best)
@@ -900,6 +956,26 @@ class MotionGate:
         self._reset(t, _propagate(pose, motion_then, motion), 'all', MANUAL, out, motion,
                     self._pose_now(snapshot, self.settings.fused))
 
+    def _cancel_verifies(self) -> None:
+        """待っている検証は、補正する前の推定器の標本で照合してしまうので、「決まらない」で返す。"""
+        for number in (self._verify_pending, self._resume_verify):
+            if number is not None:
+                self._verify_undecided = number
+        self._verify_pending = None
+        self._resume_verify = None
+
+    def _apply_reseed(self, t: float, fused: Pose2, std_xy: float, std_yaw: float, motion: Pose2,
+                      out: GateStep) -> None:
+        """融合の結果の姿勢の周りに、推定器だけを撒き直して開ける。照合で確かめるまで、広さを誤差の見込みにする。"""
+        self._correction = None
+        self._manual = None
+        out.reset = ResetCommand(fused, np.diag([std_xy ** 2, std_xy ** 2, std_yaw ** 2]), 'estimator')
+        out.events.append(GateEvent('pose_reset', 'info', {
+            'how': RESEED, 'targets': 'estimator', **_pose_fields(fused),
+            'std_xy_m': round(std_xy, 3), 'std_yaw_rad': round(std_yaw, 3)}))
+        self._open(t, RESEED, out, fused, motion)
+        self.reseed_error_m = std_xy
+
     def _apply_verify(self, request: MatchRequest, decision: MatchDecision, t: float, motion: Pose2,
                       fused: Optional[Pose2], out: GateStep) -> None:
         """検証要求の照合の結果。推定器と同じ仮説なら検証済み姿勢を更新し、別の仮説なら閉じて姿勢補正、
@@ -921,6 +997,7 @@ class MotionGate:
         if adopted:
             self._anchor = _Anchor(request.candidates[estimator].pose, request.motion, request.odometer)
             self._last_confirm_odometer = self._odometer
+            self.reseed_error_m = None
             out.events.append(GateEvent('pose_confirmed', 'info', _pose_fields(target)))
             self._finish_verify(number, VERIFY_CONFIRMED, out)
             return

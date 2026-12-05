@@ -70,7 +70,8 @@ class Directive:
       restore : 除外したものを戻す
       observe : 止まったままでは決められないので、観測を増やす動作 (その場の首振りなど) をしてほしい
 
-    targets は reinit の送り先: all (推定器と融合)、fused (融合だけ。AMCL 検証ゲートが推定器を採って、融合だけを直すとき)。
+    targets は reinit の送り先: all (推定器と融合)、fused (融合だけ。AMCL 検証ゲートが推定器を採って、融合だけを直すとき)、
+    estimator (推定器だけ。走行の手順が、融合の結果の周りに推定器を撒き直させるとき)。
     """
     kind: str
     blame: str = ''
@@ -350,6 +351,13 @@ class Supervisor:
         if self.gate is not None:
             self.gate.manual_pose(pose, as_given)
 
+    def reseed_estimator(self, now: float, std_xy_m: float, std_yaw_rad: float) -> Tuple[bool, str]:
+        """走行の手順からの推定器の撒き直し (AMCL 検証ゲートがあるときだけ)。融合の結果の周りに、照合せずに撒き直す。
+        推定器を止めている間なら、止めるのをやめたときに撒き直す。"""
+        if self.gate is None:
+            return False, 'gate disabled'
+        return self.gate.reseed(now, std_xy_m, std_yaw_rad)
+
     def step(self, snapshot: Snapshot, match: Optional[Tuple[MatchRequest, MatchDecision]] = None) -> StepResult:
         """周期の処理。AMCL 検証ゲートがあるときは、AMCL 検証ゲートの照合の結果 (前の周期の request を照合したもの) を match に渡す。"""
         if self.gate is None:
@@ -405,13 +413,21 @@ class Supervisor:
             situation = Situation.SUSPECT
         elif since is not None and since >= cfg.unobserved_after_m:
             situation = Situation.UNOBSERVED
+        elif self.gate.reseed_error_m is not None:
+            # 撒き直してから照合で確かめるまでは、推定器が収束しきっていないものとして疑義に置く
+            situation = Situation.SUSPECT
         else:
             situation = Situation.NORMAL
-        confirmed = any(event.name in ('pose_confirmed', 'gate_opened') for event in gate_step.events)
+        # 撒き直しで開けたのは、確かめたことにしない
+        confirmed = any(event.name == 'pose_confirmed'
+                        or (event.name == 'gate_opened' and event.fields.get('how') != 'reseed')
+                        for event in gate_step.events)
         detectors = self.config.detectors
         contradicted = any(e.status == Status.ANOMALY for name, e in result.evidences.items()
                            if name in detectors and detectors[name].weight > 0.0) if fresh else None
-        conduct = self.conduct.update(ConductInputs(now, situation, since, self._clearance, confirmed, contradicted))
+        extra = 0.0 if self._suspended_by or self.gate.reseed_error_m is None else self.gate.reseed_error_m
+        conduct = self.conduct.update(ConductInputs(now, situation, since, self._clearance, confirmed, contradicted,
+                                                    extra))
         cap = self.sensor_sets.config(result.sensor_set) if self.sensor_sets is not None else None
         if cap is not None and cap.speed_limit_mps > 0.0:
             # センサ構成の上限と、走行制約の上限の小さい方
@@ -464,9 +480,12 @@ class Supervisor:
         if reset is not None:
             result.directives.append(Directive(
                 'reinit', self.machine.blame, Candidate(reset.pose, reset.cov, 'gate'),
-                'fused' if reset.targets == 'fused' else 'all'))
+                reset.targets))
         decided = reset is not None or any(event.name == 'gate_opened' for event in gate_step.events)
-        as_given = any(event.name == 'manual_pose' and not event.fields['checked'] for event in gate_step.events)
+        # 照合せずに与えた姿勢 (手動の初期姿勢、走行の手順による撒き直し) で補正したら、復旧を終える
+        as_given = any((event.name == 'manual_pose' and not event.fields['checked'])
+                       or (event.name == 'pose_reset' and event.fields.get('how') == 'reseed')
+                       for event in gate_step.events)
         if reset is not None and as_given:
             self._end_recovery(now)
         if decided and self._awaiting_gate and self.machine.state in (State.RECOVERING, State.DEGRADED):

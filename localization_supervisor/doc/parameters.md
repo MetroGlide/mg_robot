@@ -247,6 +247,8 @@ AMCL 検証ゲート ([motion_gate.md](./motion_gate.md)、自己位置監視と
 | `max_closed_sec`・`max_closed_m` | 閉じたまま決まらないときの上限 (時間か道のり)。超えたら止めて照合する | 故障なしで上限に届く回が出ないよう、決まるまでの時間の分布より上に置く。ずれたまま走った距離が長ければ下げる |
 | `undecided_hold_sec`・`undecided_drive_m` | 決まらずに止める時間と、解いた後に走らせる道のり | 止まる時間が長すぎれば短くする。止まったままにしないための値で、0 にはしない |
 | `reset_std_m`・`reset_std_yaw_rad` | 補正する姿勢の標準偏差 | 姿勢補正の後に AMCL が広がりすぎるなら小さくする |
+| `reseed_max_std_m`・`reseed_max_std_yaw_rad` | 走行の手順からの撒き直し ([motion_gate.md](./motion_gate.md#撒き直して戻す)) の広さの上限 | 撒き直しの後に誤った候補へ収束する回が多ければ小さくする |
+| `reseed_expire_sec` | 撒き直しの予約を捨てるまでの時間 | 撒き直しを求めてから止めるのをやめるまで (ウェイポイントのアクションの間) より長くする |
 | `initial_gnss_max_std_m`・`initial_gnss_consecutive` | 初期全周探索に使う GNSS の申告の精度の上限と、続けて満たす標本の数 | 起動の照合が始まらないなら緩める。誤った位置で始まるなら締める |
 | `gnss_probation_sec`・`gnss_probation_ratio`・`gnss_probation_window_sec` | 申告の精度が急に良くなった GNSS を、遮断条件と候補に使わない再採用待機。0 なら使わない | 屋根を抜けた直後の誤った決着が残るなら延ばす。GNSS が良いのに候補に入らない時間が長ければ縮める |
 | `gnss_hold_after_distrust` | 自己位置監視が除外した GNSS を、除外を解いた後も、AMCL 検証ゲートが検証済み姿勢と合うまで AMCL 検証ゲートと復旧に使わせない (自己位置監視が読む) | 除外が解けてから `localization.gnss_released` までが長すぎるなら偽 |

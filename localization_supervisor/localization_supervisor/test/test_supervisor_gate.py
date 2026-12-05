@@ -107,8 +107,9 @@ class Sim:
         for directive in result.directives:
             if directive.kind == 'reinit':
                 rel = _relative(self.true, directive.candidate.pose)
-                self.ekf_offset = rel
-                if directive.targets == 'all':
+                if directive.targets in ('all', 'fused'):
+                    self.ekf_offset = rel
+                if directive.targets in ('all', 'estimator'):
                     self.amcl_offset = rel
         self.results.append(result)
         return result

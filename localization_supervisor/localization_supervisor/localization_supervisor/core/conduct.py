@@ -77,6 +77,8 @@ class ConductInputs:
     confirmed: bool = False
     # 新しい判定の結果に異常があるか (None はこの周期に新しい判定がない)。確かめた後に異常があれば、確かめを取り消す
     contradicted: Optional[bool] = None
+    # ほかに分かっている誤差の見込み [m] (推定器を撒き直した広さなど)。下限と道のりによる見込みより大きければ使う
+    known_error_m: float = 0.0
 
 
 @dataclass
@@ -114,7 +116,8 @@ class ConductPlanner:
         if situation == Situation.NORMAL:
             degree, error = Degree.NONE, 0.0
         else:
-            error = max(cfg.floors.get(situation.value, 0.0), cfg.error_per_m * (inputs.since_confirmed_m or 0.0))
+            error = max(cfg.floors.get(situation.value, 0.0), cfg.error_per_m * (inputs.since_confirmed_m or 0.0),
+                        inputs.known_error_m)
             degree = self._next_degree(inputs.stamp, self._degree_of(error, inputs.clearance_m))
         self._degree = degree
         action = Action.NORMAL

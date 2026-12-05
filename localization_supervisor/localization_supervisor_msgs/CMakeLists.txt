@@ -12,6 +12,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/GateState.msg"
   "srv/SetProfile.srv"
   "srv/RequestVerify.srv"
+  "srv/ReseedEstimator.srv"
   DEPENDENCIES std_msgs diagnostic_msgs
 )
 

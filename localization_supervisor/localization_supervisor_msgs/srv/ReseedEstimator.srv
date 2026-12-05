@@ -1,0 +1,13 @@
+# 走行の手順からの推定器の撒き直し (localization_supervisor_node の ~/reseed_estimator)。融合の結果の姿勢の周りに、
+# 照合せずに、推定器だけを std_xy_m・std_yaw_rad の広さで撒き直して、推定器を融合に戻す。推定器を止めている間なら予約し、
+# 止めるのをやめたときに (照合の代わりに) 撒き直す
+
+# 撒き直す広さ (標準偏差。AMCL 検証ゲートの上限に収める)
+float64 std_xy_m
+float64 std_yaw_rad
+# 要求元 (記録用)
+string requester
+---
+# 受け付けたか (AMCL 検証ゲートがない、広さが 0 以下のときは受け付けない)
+bool success
+string message

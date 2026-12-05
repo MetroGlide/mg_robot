@@ -387,6 +387,10 @@ gate:
     undecided_drive_m: 5.0
     reset_std_m: 0.1
     reset_std_yaw_rad: 0.05
+    # 走行の手順からの撒き直し (ウェイポイントの amcl_reseed) の広さの上限と、予約を捨てるまでの時間
+    reseed_max_std_m: 5.0
+    reseed_max_std_yaw_rad: 1.0
+    reseed_expire_sec: 30.0
     # 初期全周探索 (initial_search) に使う GNSS: 申告の精度の上限と、続けて満たす標本の数 (初期化ノードと同じ)
     initial_gnss_max_std_m: 5.0
     initial_gnss_consecutive: 2
