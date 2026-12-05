@@ -32,6 +32,36 @@ def test_parse_empty():
     assert parse_faults({}) == []
 
 
+def test_set_pose_is_instant_and_keeps_pose_and_std():
+    faults = parse_faults({"faults": [
+        {"type": "set_pose", "at": 2.0, "pose": {"x": -37.5, "y": -2.2, "yaw": 3.1},
+         "via": "manual_as_given", "std": {"xy": 0.3, "yaw": 0.1}},
+    ]})
+    assert faults[0].is_instant and faults[0].start == 2.0
+    assert faults[0].params["pose"]["x"] == -37.5
+    assert faults[0].params["via"] == "manual_as_given"
+    assert faults[0].params["std"]["xy"] == 0.3
+
+
+def test_gnss_primary_is_an_interval_and_amcl_reseed_is_instant():
+    faults = parse_faults({"faults": [
+        {"type": "gnss_primary", "start": 5.0, "end": 120.0},
+        {"type": "amcl_reseed", "at": 119.0, "std": {"xy": 2.5, "yaw": 0.3}},
+    ]})
+    assert not faults[0].is_instant and (faults[0].start, faults[0].end) == (5.0, 120.0)
+    assert faults[1].is_instant and faults[1].params["std"]["xy"] == 2.5
+
+
+def test_amcl_reseed_needs_std():
+    with pytest.raises(ValueError):
+        parse_faults({"faults": [{"type": "amcl_reseed", "at": 1.0}]})
+
+
+def test_set_pose_needs_pose():
+    with pytest.raises(ValueError):
+        parse_faults({"faults": [{"type": "set_pose", "at": 2.0}]})
+
+
 @pytest.mark.parametrize("raw", [
     {"type": "unknown", "start": 0, "end": 1},
     {"type": "kidnap", "at": 1},
