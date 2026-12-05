@@ -1,4 +1,6 @@
 fastapi
+# 1.46.0 は get_logger の引数をキーワード専用に変え、FastAPI の telemetry が全リクエストで TypeError になる (1.46.1 で戻った)
+opentelemetry-api!=1.46.0
 uvicorn[standard]
 docker
 pyyaml
