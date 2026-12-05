@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import threading
 import time
-from typing import Callable, List
+from typing import Callable, List, Tuple
 
 import rclpy.node
 
@@ -16,6 +16,7 @@ from mg_waypoint_navigation.waypoint_sequencer.actions import (
 from mg_waypoint_navigation.waypoint_sequencer.costmap_mode import (
     CostmapModeSwitcher,
 )
+from mg_waypoint_navigation.waypoint_sequencer.estimator_reseed import ReseedSupport
 from mg_waypoint_navigation.waypoint_sequencer.map_loader import MapLoader
 from mg_waypoint_navigation.waypoint_sequencer.speed_limit import (
     SpeedLimitRequester,
@@ -36,6 +37,7 @@ class ActionExecutor:
         self._map_loader = MapLoader(node, self._endpoints)
         self._costmap_switcher = CostmapModeSwitcher(node, self._endpoints)
         self._speed_limiter = SpeedLimitRequester(node)
+        self._reseed_support = ReseedSupport(node)
         self._thread: threading.Thread | None = None
         self._current_action: str = ""
 
@@ -72,7 +74,7 @@ class ActionExecutor:
                     build_action(
                         config, self._node, self._endpoints,
                         self._map_loader, self._costmap_switcher,
-                        self._speed_limiter,
+                        self._speed_limiter, self._reseed_support,
                     ).execute()
                 except Exception as e:
                     self._events.error(
@@ -87,6 +89,29 @@ class ActionExecutor:
 
         self._thread = threading.Thread(target=_run, daemon=True)
         self._thread.start()
+
+    def run_now(self, config: ActionConfig) -> Tuple[bool, str]:
+        """1 つのアクションを、呼んだスレッドで今すぐ実行する (Web UI などからの手動の実行)。
+
+        走行中のアクションとは別に動く。結果は (成功か, メッセージ)。イベントは on_reached_actions と同じ。
+        """
+        fields = dict(type=config.type, index=-1)
+        self._events.info('action.started', **fields)
+        started = time.monotonic()
+        try:
+            config.validate()
+            build_action(
+                config, self._node, self._endpoints,
+                self._map_loader, self._costmap_switcher,
+                self._speed_limiter, self._reseed_support,
+            ).execute()
+        except Exception as e:
+            message = f"{type(e).__name__}: {e}"
+            self._events.error('action.failed', **fields, error=message)
+            return False, message
+        self._events.info(
+            'action.succeeded', **fields, duration_sec=round(time.monotonic() - started, 2))
+        return True, "done"
 
     def is_running(self) -> bool:
         return self._thread is not None and self._thread.is_alive()

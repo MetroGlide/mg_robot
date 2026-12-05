@@ -12,6 +12,7 @@
   gnss_accuracy -> 直せない (同上)
   gnss_bias_field -> 直せない (同上)
   amcl_off   -> 直せない (ゲートの状態を変える。オフライン評価は記録のゲートの状態で休止を再現する)
+  set_pose・gnss_primary・amcl_reseed -> 直せない (走行の手順の再現。再生評価だけで使う)
 """
 
 from typing import Any, Dict, List, Mapping, Optional

@@ -14,10 +14,13 @@ rosbag の再生では、注入の対象のトピックを /fault/ 以下へ付�
 Gazebo では、ブリッジの出力を /fault/ 以下にして、このノードが中継する (--odom-out /odom)。
 kidnap は、その時刻の推定姿勢 (EKF) をずらした姿勢を /initialpose に送り、AMCL だけをずらす。
 manual_pose は、同じようにずらした姿勢を手動の初期姿勢の専用トピック (--manual-pose-topic) に送る。
+set_pose は、地図座標の姿勢を、via で選んだ先 (AMCL と EKF、手動の初期姿勢の専用トピック) に送る。
 amcl_drift は、区間の中で interval 秒ごとに、AMCL の推定 (/amcl_pose_origin) を rate * interval だけずらした
 姿勢を /initialpose に送り、AMCL を少しずつずらす (送るたびに粒子は送った姿勢の周りに撒き直される)。
 amcl_off は、区間の間、AMCL のゲートの調停のウェイポイントの窓口 (--amcl-gate-service) で AMCL を切り、終われば入れる
 (ウェイポイントの amcl_off〜amcl_on と同じ)。
+gnss_primary は、区間の間、GNSS ブリッジの --gnss-primary-service を true にし、終われば false にする。
+amcl_reseed は、その時刻に自己位置監視の --reseed-service へ撒き直しを求める。
 --allow-triggers のとき、trigger: <名前> の故障は、サービス /fault_injector/trigger/<名前> (std_srvs/SetBool)
 で入れ切りする (Gazebo のシナリオの call_set_bool から呼ぶ)。
 """
@@ -31,6 +34,7 @@ import numpy as np
 import rclpy
 import tf2_ros
 from geometry_msgs.msg import PoseWithCovarianceStamped
+from localization_supervisor_msgs.srv import ReseedEstimator
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from rclpy.parameter import Parameter
@@ -83,6 +87,12 @@ class FaultInjector(Node):
         self._scan_pub = self.create_publisher(LaserScan, "/scan_top_lidar", qos_profile_sensor_data)
         self._initialpose_pub = self.create_publisher(PoseWithCovarianceStamped, "/initialpose", 1)
         self._manual_pose_pub = self.create_publisher(PoseWithCovarianceStamped, args.manual_pose_topic, 1)
+        self._pose_pubs = {
+            "initialpose": [self._initialpose_pub,
+                            self.create_publisher(PoseWithCovarianceStamped, args.set_pose_topic, 1)],
+            "manual": [self._manual_pose_pub],
+            "manual_as_given": [self.create_publisher(PoseWithCovarianceStamped, args.manual_pose_as_given_topic, 1)],
+        }
         self.create_subscription(Odometry, "/fault/odom", self._on_odom, 10)
         self.create_subscription(NavPVT, "/fault/navpvt", self._on_navpvt, 10)
         self.create_subscription(NavSatFix, "/fault/gps/fix", self._on_navsat, 10)
@@ -93,6 +103,12 @@ class FaultInjector(Node):
         self._amcl_gate = self.create_client(SetBool, args.amcl_gate_service)
         self._amcl_gate_sent: Optional[bool] = None
         self._amcl_gate_pending = False
+        # gnss_primary: GNSS ブリッジの窓口と、送った値 (未送信は None)
+        self._gnss_primary = self.create_client(SetBool, args.gnss_primary_service)
+        self._gnss_primary_sent: Optional[bool] = None
+        self._gnss_primary_pending = False
+        # amcl_reseed: 自己位置監視の窓口
+        self._reseed = self.create_client(ReseedEstimator, args.reseed_service)
         # 外からの指示で入れ切りする故障の、いまの入/切
         self._triggers: Dict[str, bool] = {}
         for name in sorted({f.trigger for f in faults if f.trigger is not None}):
@@ -248,7 +264,8 @@ class FaultInjector(Node):
     def _on_amcl(self, msg: PoseWithCovarianceStamped) -> None:
         self._amcl_pose = msg
 
-    def _publish_initialpose(self, x: float, y: float, yaw: float, manual: bool = False) -> None:
+    def _publish_initialpose(self, x: float, y: float, yaw: float, manual: bool = False,
+                             std: Optional[Dict[str, float]] = None, via: Optional[str] = None) -> None:
         msg = PoseWithCovarianceStamped()
         msg.header.stamp = self.get_clock().now().to_msg()
         msg.header.frame_id = self._map_frame
@@ -256,9 +273,15 @@ class FaultInjector(Node):
         msg.pose.pose.position.y = y
         msg.pose.pose.orientation.z = float(np.sin(yaw / 2.0))
         msg.pose.pose.orientation.w = float(np.cos(yaw / 2.0))
-        msg.pose.covariance[0] = KIDNAP_POSITION_VARIANCE
-        msg.pose.covariance[7] = KIDNAP_POSITION_VARIANCE
-        msg.pose.covariance[35] = KIDNAP_YAW_VARIANCE
+        position_variance = float(std["xy"]) ** 2 if std and "xy" in std else KIDNAP_POSITION_VARIANCE
+        yaw_variance = float(std["yaw"]) ** 2 if std and "yaw" in std else KIDNAP_YAW_VARIANCE
+        msg.pose.covariance[0] = position_variance
+        msg.pose.covariance[7] = position_variance
+        msg.pose.covariance[35] = yaw_variance
+        if via is not None:
+            for pub in self._pose_pubs[via]:
+                pub.publish(msg)
+            return
         (self._manual_pose_pub if manual else self._initialpose_pub).publish(msg)
 
     def _drift(self, t: float) -> None:
@@ -296,14 +319,66 @@ class FaultInjector(Node):
                 self.get_logger().info(f"amcl gate -> {'on' if want else 'off'} at t={t:.1f}s")
         future.add_done_callback(done)
 
+    def _apply_gnss_primary(self, t: float) -> None:
+        """gnss_primary の区間なら GNSS を主に使う状態にし、区間の外なら戻す (変わったときだけ呼ぶ)。"""
+        if not any(f.type == "gnss_primary" for f in self._faults):
+            return
+        want = self._active("gnss_primary") is not None
+        if want == self._gnss_primary_sent or self._gnss_primary_pending or not self._gnss_primary.service_is_ready():
+            return
+        request = SetBool.Request()
+        request.data = want
+        self._gnss_primary_pending = True
+        future = self._gnss_primary.call_async(request)
+
+        def done(f, want=want):
+            self._gnss_primary_pending = False
+            if f.result() is not None and f.result().success:
+                self._gnss_primary_sent = want
+                self.get_logger().info(f"gnss primary -> {'on' if want else 'off'} at t={t:.1f}s")
+        future.add_done_callback(done)
+
+    def _request_reseed(self, index: int, fault: Fault, t: float) -> None:
+        """amcl_reseed: 自己位置監視に撒き直しを求める。窓口がまだなければ次の周期で送り直す。"""
+        if not self._reseed.service_is_ready():
+            return
+        request = ReseedEstimator.Request()
+        request.std_xy_m = float(fault.params["std"]["xy"])
+        request.std_yaw_rad = float(fault.params["std"]["yaw"])
+        request.requester = "fault_injector"
+        self._kidnap_done.add(index)
+        future = self._reseed.call_async(request)
+
+        def done(f):
+            response = f.result()
+            self.get_logger().info(
+                f"amcl_reseed at t={t:.1f}s -> "
+                f"{'none' if response is None else (response.success, response.message)}")
+        future.add_done_callback(done)
+
     def _on_timer(self) -> None:
         t = self._t_rel()
         if t is None:
             return
         self._drift(t)
         self._apply_amcl_off(t)
+        self._apply_gnss_primary(t)
         for index, fault in enumerate(self._faults):
-            if fault.type not in ("kidnap", "manual_pose") or index in self._kidnap_done or t < fault.start:
+            if fault.type not in ("kidnap", "manual_pose", "set_pose", "amcl_reseed") \
+                    or index in self._kidnap_done or t < fault.start:
+                continue
+            if fault.type == "amcl_reseed":
+                self._request_reseed(index, fault, t)
+                continue
+            if fault.type == "set_pose":
+                pose = fault.params["pose"]
+                via = fault.params.get("via", "initialpose")
+                if via not in self._pose_pubs:
+                    raise ValueError(f"set_pose: via は {sorted(self._pose_pubs)} のどれかです: {via}")
+                self._publish_initialpose(float(pose["x"]), float(pose["y"]), float(pose["yaw"]),
+                                          std=fault.params.get("std"), via=via)
+                self._kidnap_done.add(index)
+                self.get_logger().info(f"set_pose at t={t:.1f}s pose={pose} via={via}")
                 continue
             try:
                 transform = self._tf_buffer.lookup_transform(self._map_frame, self._base_frame, Time())
@@ -314,7 +389,8 @@ class FaultInjector(Node):
             yaw = yaw_from_quaternion(transform.transform.rotation.z, transform.transform.rotation.w)
             self._publish_initialpose(
                 tr.x + float(offset.get("x", 0.0)), tr.y + float(offset.get("y", 0.0)),
-                yaw + float(offset.get("yaw", 0.0)), manual=fault.type == "manual_pose")
+                yaw + float(offset.get("yaw", 0.0)), manual=fault.type == "manual_pose",
+                std=fault.params.get("std"))
             self._kidnap_done.add(index)
             self.get_logger().info(f"{fault.type} at t={t:.1f}s offset={offset}")
 
@@ -327,8 +403,16 @@ def main() -> None:
     parser.add_argument("--base-frame", default="base_footprint")
     parser.add_argument("--manual-pose-topic", default="/localization/manual_initial_pose",
                         help="manual_pose を送る、手動の初期姿勢の専用トピック")
+    parser.add_argument("--manual-pose-as-given-topic", default="/localization/manual_initial_pose_as_given",
+                        help="set_pose (via: manual_as_given) を送る、照合しない手動の初期姿勢の専用トピック")
+    parser.add_argument("--set-pose-topic", default="/set_pose",
+                        help="set_pose (via: initialpose) で EKF に送るトピック")
     parser.add_argument("--amcl-gate-service", default="/amcl_gate_arbiter/waypoint/change_publish_state",
                         help="amcl_off で AMCL を切り入れする、ゲートの調停のウェイポイントの窓口")
+    parser.add_argument("--gnss-primary-service", default="/slam_gnss_nav_bridge/set_gnss_primary",
+                        help="gnss_primary で GNSS を主に使う状態を入れ切りする、GNSS ブリッジの窓口")
+    parser.add_argument("--reseed-service", default="/localization_supervisor_node/reseed_estimator",
+                        help="amcl_reseed で撒き直しを求める、自己位置監視の窓口")
     parser.add_argument("--allow-triggers", action="store_true",
                         help="trigger の故障を許す (Gazebo のシナリオ。再生評価では時刻でしか入れられない)")
     args = parser.parse_args()

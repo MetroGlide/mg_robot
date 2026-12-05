@@ -122,6 +122,14 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
     quality_.single_floor_m = get_parameter("single_floor_m").as_double();
     quality_.single_scale = get_parameter("single_scale").as_double();
     quality_.accept_single = get_parameter("accept_single").as_bool();
+    // GNSS を主に使う間 (~/set_gnss_primary) の単独測位の係数と採否の上限
+    gnss::GnssPrimaryConfig primary;
+    primary.single_scale = declare_parameter("gnss_primary.single_scale", quality_.single_scale);
+    primary.max_covariance_threshold =
+        declare_parameter("gnss_primary.max_covariance_threshold", quality_.max_covariance_threshold);
+    primary_quality_ = gnss::WithGnssPrimary(quality_, primary);
+    // GNSS を主に使う状態がこの秒数を超えて続いたら、診断を WARN にする (戻し忘れに気づくため)。0 以下なら見ない
+    gnss_primary_warn_sec_ = declare_parameter("gnss_primary.warn_after_sec", 600.0);
 
     // 位置の分散にかける倍率を、外 (自己位置監視) から受け取る。トピックが空なら受け取らない
     const std::string variance_scale_topic = declare_parameter("variance_scale_topic", std::string(""));
@@ -165,6 +173,9 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
     state_qos.transient_local();
     publish_state_pub_ = create_publisher<std_msgs::msg::Bool>("~/publish_state", state_qos);
     publish_publish_state();
+    // GNSS を主に使う状態の現在値 (同じく起動時と切り替えたときだけ配信する)
+    gnss_primary_state_pub_ = create_publisher<std_msgs::msg::Bool>("~/gnss_primary_state", state_qos);
+    publish_gnss_primary_state();
 
     // /odom/gps の配信の有効・無効 (ウェイポイントの gps_on / gps_off から使う)
     publish_service_ = create_service<std_srvs::srv::SetBool>(
@@ -176,6 +187,16 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
           response->success = true;
           response->message = publish_enabled_ ? "publishing /odom/gps" : "stopped /odom/gps";
           RCLCPP_INFO(get_logger(), "%s", response->message.c_str());
+        });
+
+    // GNSS を主に使う状態の切り替え (ウェイポイントの区間の入口と出口、自己位置監視の戻し忘れの防止から使う)
+    gnss_primary_service_ = create_service<std_srvs::srv::SetBool>(
+        "~/set_gnss_primary",
+        [this](const std::shared_ptr<std_srvs::srv::SetBool::Request> request,
+               std::shared_ptr<std_srvs::srv::SetBool::Response> response) {
+          set_gnss_primary(request->data);
+          response->success = true;
+          response->message = gnss_primary_ ? "GNSS primary" : "GNSS normal";
         });
 
     if (!variance_scale_topic.empty()) {
@@ -247,6 +268,27 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
 
   bool publish_enabled_{true};
 
+  // GNSS を主に使う状態 (単独測位を緩めた設定で採り、外からの分散の倍率をかけない)
+  bool gnss_primary_{false};
+  gnss::PositionQualityConfig primary_quality_;
+  double gnss_primary_warn_sec_{600.0};
+  std::optional<rclcpp::Time> gnss_primary_since_;
+
+  const gnss::PositionQualityConfig& active_quality() const {
+    return gnss_primary_ ? primary_quality_ : quality_;
+  }
+
+  // 変わったときだけ、イベント (evt=gnss.primary_changed) を出す
+  void set_gnss_primary(bool enabled) {
+    if (enabled == gnss_primary_) {
+      return;
+    }
+    gnss_primary_ = enabled;
+    gnss_primary_since_ = enabled ? std::optional<rclcpp::Time>(now()) : std::nullopt;
+    publish_gnss_primary_state();
+    RCLCPP_INFO(get_logger(), "evt=gnss.primary_changed enabled=%s", enabled ? "true" : "false");
+  }
+
   // 位置の分散にかける倍率 (外から受け取る)
   gnss::VarianceScale variance_scale_{10.0, 100.0};
 
@@ -300,14 +342,22 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
     stat.add("publish_enabled", publish_enabled_);
     stat.add("last_reject_reason", last_reject_reason_);
     stat.add("variance_scale", variance_scale_.Current(now().seconds()));
+    stat.add("gnss_primary", gnss_primary_);
+    if (gnss_primary_since_.has_value() && gnss_primary_warn_sec_ > 0.0 &&
+        (now() - *gnss_primary_since_).seconds() > gnss_primary_warn_sec_ &&
+        stat.level < DiagnosticStatus::WARN) {
+      stat.summary(DiagnosticStatus::WARN, "GNSS primary for a long time (not restored?)");
+    }
   }
 
   std::unique_ptr<tf2_ros::Buffer> tf_buffer_;
   std::shared_ptr<tf2_ros::TransformListener> tf_listener_;
   rclcpp::Service<std_srvs::srv::SetBool>::SharedPtr publish_service_;
+  rclcpp::Service<std_srvs::srv::SetBool>::SharedPtr gnss_primary_service_;
   rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr odom_pub_;
   rclcpp::Publisher<sensor_msgs::msg::NavSatFix>::SharedPtr anchor_pub_;
   rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr publish_state_pub_;
+  rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr gnss_primary_state_pub_;
   rclcpp::Subscription<std_msgs::msg::Float64>::SharedPtr variance_scale_sub_;
   rclcpp::Subscription<ublox_msgs::msg::NavPVT>::SharedPtr navpvt_sub_;
   rclcpp::Subscription<sensor_msgs::msg::NavSatFix>::SharedPtr navsatfix_sub_;
@@ -340,6 +390,12 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
       RCLCPP_ERROR(get_logger(), "Failed to read transform file: %s", e.what());
       return false;
     }
+  }
+
+  void publish_gnss_primary_state() {
+    std_msgs::msg::Bool msg;
+    msg.data = gnss_primary_;
+    gnss_primary_state_pub_->publish(msg);
   }
 
   void publish_publish_state() {
@@ -461,7 +517,7 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
 
     const double hacc = static_cast<double>(msg->h_acc) / 1000.0;
     const auto variance = gnss::PositionVariance(
-        quality_, gnss::CarrierFromFlags(msg->flags), hacc);
+        active_quality(), gnss::CarrierFromFlags(msg->flags), hacc);
     if (!variance.has_value()) {
       reject("low quality (not RTK or accuracy too low)");
       return;
@@ -509,7 +565,7 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
                              ? gnss::CarrierSolution::kFixed
                              : gnss::CarrierSolution::kNone;
     const double h_acc = std::sqrt(msg->position_covariance[0]);
-    const auto variance = gnss::PositionVariance(quality_, carrier, h_acc);
+    const auto variance = gnss::PositionVariance(active_quality(), carrier, h_acc);
     if (!variance.has_value()) {
       reject("low quality (not RTK or accuracy too low)");
       return;
@@ -554,7 +610,8 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
       }
     }
 
-    pos_var = gnss::ApplyVarianceScale(pos_var, variance_scale_.Current(now().seconds()));
+    pos_var = gnss::ApplyVarianceScale(
+        pos_var, gnss::EffectiveVarianceScale(gnss_primary_, variance_scale_.Current(now().seconds())));
 
     nav_msgs::msg::Odometry odom;
     odom.header.stamp = header.stamp;

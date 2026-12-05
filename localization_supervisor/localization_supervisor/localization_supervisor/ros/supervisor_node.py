@@ -17,6 +17,9 @@
     gate.manual_pose_as_given_topic: 同じく手動の初期姿勢。照合せずに、与えられた姿勢のまま補正する
     suspension.topic: ゲートの調停ノードの状態 (GateState)。suspension.requesters のどれかが閉じている間を、
                       推定器を外から止めている間として、次の周期に中核へ渡す
+  サービス
+    ~/set_profile (SetProfile)、~/request_verify (RequestVerify: 走行側からの検証要求)、
+    ~/reseed_estimator (ReseedEstimator: 走行の手順からの推定器の撒き直し。AMCL 検証ゲートがあるときだけ受け付ける)
   出力
     output.status_topic (LocalizationStatus)、診断 output.diagnostic_name、イベント (events.sink)
 """
@@ -29,7 +32,7 @@ import tf2_ros
 from diagnostic_updater import Updater
 from geometry_msgs.msg import PoseWithCovarianceStamped
 from localization_supervisor_msgs.msg import GateState, LocalizationStatus
-from localization_supervisor_msgs.srv import RequestVerify, SetProfile
+from localization_supervisor_msgs.srv import RequestVerify, ReseedEstimator, SetProfile
 from rcl_interfaces.msg import SetParametersResult
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
@@ -149,6 +152,7 @@ class LocalizationSupervisorNode(Node):
         self._status_pub = self.create_publisher(LocalizationStatus, output.status_topic, 10)
         self.create_service(SetProfile, '~/set_profile', self._on_set_profile)
         self.create_service(RequestVerify, '~/request_verify', self._on_request_verify)
+        self.create_service(ReseedEstimator, '~/reseed_estimator', self._on_reseed_estimator)
         self._events = build_event_sink(config.event_sink, self.get_logger())
         self._view: Optional[StatusView] = None
         self._updater = Updater(self)
@@ -198,6 +202,14 @@ class LocalizationSupervisorNode(Node):
                             else 'not accepted (no gate, too soon, or a request is pending)')
         self._events.info(f'{self._config.event_prefix}.verify_requested', requester=request.requester,
                           accepted=response.accepted, id=response.id)
+        return response
+
+    def _on_reseed_estimator(self, request, response):
+        """走行の手順からの推定器の撒き直し。周期の処理と同じ実行器で呼ばれるので、そのまま AMCL 検証ゲートに渡す。"""
+        response.success, response.message = self._supervisor.reseed_estimator(
+            self._now(), request.std_xy_m, request.std_yaw_rad)
+        self._events.info(f'{self._config.event_prefix}.reseed_called', requester=request.requester,
+                          success=response.success, message=response.message)
         return response
 
     def _on_gate_state(self, msg: GateState) -> None:

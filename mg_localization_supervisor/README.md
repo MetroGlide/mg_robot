@@ -12,7 +12,7 @@
 | 設定 | `config/supervision.yaml` | 自己位置監視の設定 (情報源・判定のインスタンス・総合・状態遷移・アンカー・安全の信号・出力)。自己位置監視ノードとオフライン評価が読む ([下記](#自己位置監視の構成-supervisionyaml)) |
 | 設定 | `config/profiles/*.yaml` | `supervision.yaml` に重ねるプロファイル |
 | 部品 | `mg_localization_supervisor/event_sinks/event_log.py` | 自己位置監視のイベントを、このプロジェクトのイベントログ (`mg_utils.event_log`) で出す (`events.sink`) |
-| 部品 | `mg_localization_supervisor/actuators/` | 自動復旧の対処: シーケンサの停止要求 (`pause_request.py`)、観測を増やす首振り (`spin_observe.py`)、再初期化の後のコストマップの消去 (`clear_costmap.py`) |
+| 部品 | `mg_localization_supervisor/actuators/` | 自動復旧の対処: シーケンサの停止要求 (`pause_request.py`)、観測を増やす首振り (`spin_observe.py`)、再初期化の後のコストマップの消去 (`clear_costmap.py`)。推定器を止めるのをやめたときに GNSS ブリッジの「GNSS を主に使う」状態を戻す (`gnss_primary_release.py`) |
 | 設定 | `config/gate_arbiter.yaml` | AMCL のゲートの調停 (`amcl_gate_arbiter`) |
 | 設定 | `config/initializer.yaml` | GNSS による初期化 (`gnss_amcl_initializer_node`) |
 
@@ -154,7 +154,7 @@ GNSS が悪いと分かったとき (`state_machine.isolate_only`) は、止め�
 - 自動復旧が使える状況: GNSS の測位がある(運ばれたときも、その位置へ戻せる)、または、ずれが推測航法とスキャンの照合で直せる範囲(オドメトリのすべり・AMCL の少しずつのずれ)。GNSS がなく運ばれたときは、復旧できず `DEGRADED` で知らせる。
 - 出力部は起動時にすべて作り、プロファイルでは変えられない。`gnss_fallback` は、`request_hold` を偽、倍率の上限を 1 にして、停止要求も倍率も出さない。以前の初期化ノードと違うのは、初期化し直した後にグローバルコストマップを消すところ。
 - 戻し方: プロファイル `notify_only`(通知だけ)、`state_machine.request_hold: false`(止めない)、`state_machine.isolate_only: []`(GNSS のずれでも、通常の対処をする)、`gnss_fallback`(以前の GNSS で引き戻すだけの動作)、`localization_monitor:=watchdog`(従来の監視)。
-- 部品は `mg_localization_supervisor/actuators/` (`pause_request.py`、`spin_observe.py`、`clear_costmap.py`)。
+- 部品は `mg_localization_supervisor/actuators/` (`pause_request.py`、`spin_observe.py`、`clear_costmap.py`、`gnss_primary_release.py`)。
 - 将来の拡張 (構想): [GNSS の場所ごとのずれを信頼度に反映する](../doc/ideas/gnss_map_distortion.md)。
 
 ### オフライン評価

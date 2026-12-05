@@ -1,0 +1,6 @@
+# tc20261205_R5 の走行の手順の再現 (tc20261205_R1_gnss_section と同じ作り)。
+faults:
+  - {type: set_pose, at: 3.0, pose: {x: -38.75, y: -2.49, yaw: -3.18}, via: initialpose}
+  - {type: amcl_off, start: 4.0, end: 193.0}
+  - {type: gnss_primary, start: 4.0, end: 193.0}
+  - {type: amcl_reseed, at: 192.5, std: {xy: 2.5, yaw: 0.3}}

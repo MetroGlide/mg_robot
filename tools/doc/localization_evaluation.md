@@ -146,8 +146,9 @@ kidnap と `amcl_drift` は `/initialpose` を使うので、自己位置監視�
 
 | 種類 | 内容 |
 | :--- | :--- |
-| `kidnap` | その時刻の推定姿勢をずらした姿勢を `/initialpose` に送り、AMCL だけをずらす |
+| `kidnap` | その時刻の推定姿勢をずらした姿勢を `/initialpose` に送り、AMCL だけをずらす。`std` で撒く広さを指定できる (`kidnap`・`manual_pose` 共通) |
 | `manual_pose` | その時刻の推定姿勢をずらした姿勢を、手動の初期姿勢の専用トピック (`/localization/manual_initial_pose`) に送る。故障ではなく、人が Web UI でおおよその姿勢を与える経路を確かめるためのもの |
+| `set_pose` | 故障ではなく走行の手順の再現。地図座標の姿勢を、`via` で選んだ先 (`initialpose`: AMCL と EKF、`manual`: 手動の初期姿勢、`manual_as_given`: 照合しない手動の初期姿勢) に送る。真値のない実機の記録で、出発時にオペレータが与えた姿勢を与える |
 | `gnss_bias` | `/navpvt` の位置にバイアスを乗せる (`carr_soln` で解の種類も変えられる) |
 | `gnss_drop` | `/navpvt` を止める |
 | `gnss_noise` | GNSS の位置に雑音を足す。`tau` を与えると偏りが `tau` 秒程度続く形 (単独測位の誤差)、省略すると毎回独立。同じ測位の `/navpvt` と `/gps/fix` には同じ雑音を足す。雑音のない GNSS は `rewrite_gnss.py` で記録の GNSS を真値に置き換えて作る |
@@ -156,6 +157,8 @@ kidnap と `amcl_drift` は `/initialpose` を使うので、自己位置監視�
 | `scan_drop` | LiDAR のスキャンの一部の角度を欠測にする |
 | `amcl_drift` | 区間の中で `interval` 秒ごとに、AMCL の推定を `rate`×`interval` だけずらした姿勢を `/initialpose` に送り、AMCL を少しずつずらす (送るたびに粒子は送った姿勢の周りに撒き直される) |
 | `amcl_off` | 故障ではなく走行の手順の再現。区間の間、ウェイポイントの `amcl_off`〜`amcl_on` と同じ要求元で AMCL のゲートを閉じる。`scan_halt` と組むと、事前地図のない区間を AMCL を止めて通り、戻すときに照合する流れを作れる (`mapless_section_300s.yaml`)。オフライン評価には注入できない |
+| `gnss_primary` | 故障ではなく走行の手順の再現。区間の間、GNSS ブリッジを「GNSS を主に使う」状態にする (ウェイポイントの入口の `set_gnss_primary`)。オフライン評価には注入できない |
+| `amcl_reseed` | 故障ではなく走行の手順の再現。その時刻に自己位置監視へ撒き直しを求める (ウェイポイントの `amcl_reseed`)。`amcl_off` の終わりの少し前に置く。`amcl_off`・`gnss_primary` と組んで、地図と合わない区間を GNSS を主に使って通り、出口で撒き直して戻す流れを作れる (`tc20261205_R*_gnss_section.yaml`)。オフライン評価には注入できない |
 
 評価レポートには、故障ごとの最大誤差・復旧までの時間・自己位置監視ノードの検知までの時間と、
 **故障のない区間で状態が NORMAL 以外になった回数 (誤検知)** が出ます。
@@ -176,6 +179,7 @@ kidnap と `amcl_drift` は `/initialpose` を使うので、自己位置監視�
 | `map20261017r1_eval051635_corner` | 今の自己位置推定用の地図 (`map_for20261017` の Region1) で、051635 の先頭から角を抜けるまで。区間の終わり近くの角で、AMCL の粒子が割れて誤った向きに収束する (粒子の数や動きのノイズの設定による)。角でずれた試行の割合で比べる用。地図を作った走行の SLAM 出力が無いため、真値は評価する走行の SLAM 出力をそのまま使う (地図の `gnss_transform.yaml` とアンカーが同じで回転も 0)。切り貼りの地図なので、場所によって真値と地図の座標が 1 m 以上ずれる |
 
 | `tc20261128_region3_stop` | 実機の走行の記録 (2026-11-28) の Region3。長い停止の間に単独測位が大きく移った区間と、スキャンと地図の一致が低く推定が崩れた区間を含む。真値なし |
+| `tc20261205_R{1,4,5,6}` | 実機の走行の記録 (2026-12-05) の Region1、出発の 5 s 前から。出発〜WP3 は環境が地図と合わない区間。初期姿勢と区間の手順は `faults/tc20261205_R*_gnss_section.yaml` で与える (`--init gnss --initializer false`)。真値なし |
 | `map20261017r{N}_eval{走行}` | 評価セットの区間。今の地図の Region{N} に入っている範囲で、止まっている時点から始める。地図のディレクトリには `pose_graph.json` が無いので、`map.slam_dir` には地図とアンカーが同じ 051635 の SLAM 出力を書く |
 
 別走行では、評価する走行の SLAM 出力 (`pose_graph.json`) を、UTM 経由で地図の座標系へ移して真値にします。次の点に注意してください。

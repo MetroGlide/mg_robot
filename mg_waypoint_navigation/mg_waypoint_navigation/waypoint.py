@@ -16,6 +16,7 @@ ACTION_TYPES = (
     "publish",
     "load_map",
     "amcl_reset",
+    "amcl_reseed",
     "wait",
     "wait_trigger",
     "set_navigation_mode",
@@ -68,6 +69,11 @@ class ActionConfig:
     # set_speed_limit (速度の上限 [m/s]。0 は上限なし)
     speed_mps: float = 0.0
 
+    # amcl_reseed (撒き直す広さ [m]・[rad] と、止まったままで AMCL を更新させる回数)
+    std_xy_m: float = 2.5
+    std_yaw_rad: float = 0.3
+    nomotion_updates: int = 0
+
     def to_dict(self) -> dict:
         d: Dict[str, Any] = {"type": self.type}
         if self.type == "service":
@@ -93,6 +99,11 @@ class ActionConfig:
             d["mode"] = self.mode
         elif self.type == "set_speed_limit":
             d["speed_mps"] = self.speed_mps
+        elif self.type == "amcl_reseed":
+            d["std_xy_m"] = self.std_xy_m
+            d["std_yaw_rad"] = self.std_yaw_rad
+            if self.nomotion_updates:
+                d["nomotion_updates"] = self.nomotion_updates
         return d
 
     @classmethod
@@ -122,6 +133,13 @@ class ActionConfig:
             )
         elif action_type == "amcl_reset":
             return cls(type=action_type)
+        elif action_type == "amcl_reseed":
+            return cls(
+                type=action_type,
+                std_xy_m=d.get("std_xy_m", cls.std_xy_m),
+                std_yaw_rad=d.get("std_yaw_rad", cls.std_yaw_rad),
+                nomotion_updates=d.get("nomotion_updates", 0),
+            )
         elif action_type == "wait":
             return cls(type=action_type, countdown_ms=d.get("countdown_ms", 3000))
         elif action_type == "wait_trigger":
@@ -171,6 +189,16 @@ class ActionConfig:
                 raise ValueError(
                     f"set_speed_limit.speed_mps must be zero (no limit) or "
                     f"a positive number: {speed!r}")
+        elif self.type == "amcl_reseed":
+            for name in ("std_xy_m", "std_yaw_rad"):
+                value = getattr(self, name)
+                if (isinstance(value, bool) or not isinstance(value, (int, float))
+                        or not math.isfinite(value) or value <= 0):
+                    raise ValueError(f"amcl_reseed.{name} must be a positive number: {value!r}")
+            if (isinstance(self.nomotion_updates, bool) or not isinstance(self.nomotion_updates, int)
+                    or self.nomotion_updates < 0):
+                raise ValueError(
+                    f"amcl_reseed.nomotion_updates must be a non-negative int: {self.nomotion_updates!r}")
 
     def _require(self, *names: str) -> None:
         for name in names:

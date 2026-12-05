@@ -64,6 +64,20 @@ class VarianceScale {
 // 分散に倍率をかける (倍率が 1 未満なら、かけない)。
 double ApplyVarianceScale(double variance, double scale);
 
+// GNSS を主に使う間 (地図と合わない区間・地図のない区間を、AMCL を止めて GNSS とオドメトリで走る間) の、
+// 単独測位の採否と分散の設定。Fix・Float の下限と係数は変えない
+struct GnssPrimaryConfig {
+  double single_scale{1.0};
+  double max_covariance_threshold{49.0};
+};
+
+// 通常の設定 base を、GNSS を主に使う間の設定にする (単独測位を使い、その係数と採否の上限を置き換える)。
+PositionQualityConfig WithGnssPrimary(const PositionQualityConfig& base, const GnssPrimaryConfig& primary);
+
+// 分散にかける倍率。GNSS を主に使う間は、外からの倍率をかけない (比べる相手の EKF 自体が GNSS に従っていて、
+// 倍率で GNSS を弱めると、オドメトリだけで走ることになる)
+double EffectiveVarianceScale(bool gnss_primary, double scale);
+
 // 次の測位を出すかを決める設定。
 struct PublishGateConfig {
   // 前に判定した測位から、これだけ動くまで次の測位を出さない [m]

@@ -14,6 +14,7 @@ import {
 import SectionCard from "../layout/SectionCard";
 import ActionButton from "../ui/ActionButton";
 import ActionResultText from "./ActionResultText";
+import AmclReseedRow from "./AmclReseedRow";
 import GateRow from "./GateRow";
 import GenericServiceCaller from "./GenericServiceCaller";
 import GenericTopicPublisher from "./GenericTopicPublisher";
@@ -29,6 +30,7 @@ export function LocalizationActions({ client }: ActionsProps) {
   const gates = useLocalizationGates(client);
   const amclRunner = useActionRunner();
   const gnssRunner = useActionRunner();
+  const gnssPrimaryRunner = useActionRunner();
   const resetRunner = useActionRunner();
 
   const relocalize = async () => {
@@ -78,6 +80,20 @@ export function LocalizationActions({ client }: ActionsProps) {
           )
         }
       />
+      <GateRow
+        title="GNSS primary"
+        view={describeGnssGate(gates.gnssPrimary)}
+        busy={gnssPrimaryRunner.busy}
+        result={gnssPrimaryRunner.result}
+        onSet={(enable) =>
+          void gnssPrimaryRunner.run(setGate(SERVICES.GNSS_SET_PRIMARY, enable))
+        }
+      />
+      <p className="text-xs text-muted">
+        GNSS primary also uses single-point fixes (for sections where the map
+        does not match). It is turned off when AMCL is turned back on.
+      </p>
+      <AmclReseedRow client={client} />
       <div className="flex flex-wrap gap-2">
         <ActionButton
           label="Reset AMCL (global)"

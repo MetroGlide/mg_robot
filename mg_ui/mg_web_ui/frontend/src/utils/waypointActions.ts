@@ -128,6 +128,33 @@ export function parseSpeedLimit(text: string): SpeedLimitInput {
   return { ok: true, value };
 }
 
+/** AMCL の撒き直しの広さの初期値 (ウェイポイントの amcl_reseed の省略時と同じ) */
+export const DEFAULT_RESEED_STD_XY_M = 2.5;
+export const DEFAULT_RESEED_STD_YAW_RAD = 0.3;
+
+export interface ReseedRequest {
+  std_xy_m: number;
+  std_yaw_rad: number;
+  nomotion_updates: number;
+}
+
+export type ReseedInput =
+  | { ok: true; request: ReseedRequest }
+  | { ok: false; error: string };
+
+/** 撒き直しの広さの入力欄を、sequencer の ~/amcl_reseed の要求にする。どちらも正の数。 */
+export function parseReseedRequest(xyText: string, yawText: string): ReseedInput {
+  const xy = Number(xyText.trim());
+  const yaw = Number(yawText.trim());
+  if (xyText.trim() === "" || !Number.isFinite(xy) || xy <= 0) {
+    return { ok: false, error: "撒く広さ [m] は正の数を入れてください" };
+  }
+  if (yawText.trim() === "" || !Number.isFinite(yaw) || yaw <= 0) {
+    return { ok: false, error: "向きの広さ [rad] は正の数を入れてください" };
+  }
+  return { ok: true, request: { std_xy_m: xy, std_yaw_rad: yaw, nomotion_updates: 0 } };
+}
+
 /** 速度の上限 [m/s] の表示。0 以下は上限なし。 */
 export function formatSpeedLimit(limit: number | null): string {
   if (limit === null) return "不明";

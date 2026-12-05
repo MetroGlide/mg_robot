@@ -1,0 +1,12 @@
+# 実機の走行の記録 (2026-12-05、map_for20261205 の Region1)。出発の 5 s 前から。SLAM の出力がないので真値はなく、
+# 初期姿勢は手順の set_pose で与える (faults/tc20261205_R1_gnss_section.yaml)。出発〜WP3 は地図と環境が合わない区間で、
+# GNSS を主に使い、WP3 で AMCL を撒き直して戻す手順の評価に使う。R1 は WP6 に着く前に止まった。
+name: tc20261205_R1
+description: 実機の記録 2026-12-05 の R1 (地図と合わない区間を出発〜WP3 に含む。真値なし)
+map:
+  localization_yaml: /root/ros2_data/map_for20261205/Region1_jikoichi.yaml
+  gnss_transform: /root/ros2_data/map_for20261205/gnss_transform.yaml
+eval:
+  bag: /root/ros2_data/rosbag/TC2026/20261205/record_all_20261205_054257
+  start_offset: 0.0
+  duration: 250.0

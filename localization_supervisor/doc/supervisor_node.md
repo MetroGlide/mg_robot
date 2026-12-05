@@ -36,6 +36,7 @@
 | 配信・サービス | 設定の `recovery.actuators` | 出力部ごと | ゲートの開閉、停止要求など ([plugins.md](./plugins.md#出力部-actuator)) |
 | サービス | `~/set_profile` | `localization_supervisor_msgs/SetProfile` | プロファイルの切り替え (`profile` パラメータを変えるのと同じ) |
 | サービス | `~/request_verify` | `localization_supervisor_msgs/RequestVerify` | 走行側からの検証要求 ([motion_gate.md](./motion_gate.md#検証要求))。番号を返し、結果は状態の `verify_id`・`verify_result` に出す。AMCL 検証ゲートがなければ `supported` が偽 |
+| サービス | `~/reseed_estimator` | `localization_supervisor_msgs/ReseedEstimator` | 走行の手順からの推定器の撒き直し ([motion_gate.md](./motion_gate.md#撒き直して戻す))。休止の間なら予約し、やめたときに照合の代わりに撒き直す。AMCL 検証ゲートがなければ `success` が偽 |
 
 ## 状態のメッセージ
 

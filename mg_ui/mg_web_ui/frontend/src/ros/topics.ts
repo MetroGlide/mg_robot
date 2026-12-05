@@ -16,6 +16,8 @@ export const TOPICS = {
   AMCL_GATE_STATE: '/amcl_gate_arbiter/state',
   LOCALIZATION_STATUS: '/localization/status',
   GNSS_PUBLISH_STATE: '/slam_gnss_nav_bridge/publish_state',
+  // GNSS ブリッジが GNSS を主に使う状態か (transient_local)
+  GNSS_PRIMARY_STATE: '/slam_gnss_nav_bridge/gnss_primary_state',
   DIAGNOSTICS: nodeNs(NODE_NS.DIAGNOSTICS, '/diagnostics'),
   DIAGNOSTICS_AGG: '/diagnostics_agg',
   EVENTS: '/events',

@@ -1,0 +1,11 @@
+# ウェイポイントの amcl_reseed と同じ手順を、今すぐ行う (waypoint_sequencer の ~/amcl_reseed。Web UI から使う)。
+# 今の推定姿勢の周りに AMCL を撒き直して戻し、GNSS を主に使う状態を戻す
+
+# 撒く広さ (位置・向きの標準偏差 [m]・[rad])。正の値
+float64 std_xy_m
+float64 std_yaw_rad
+# 撒き直した後、止まったままで AMCL を更新させる回数 (0 なら行わない)
+int32 nomotion_updates
+---
+bool success
+string message

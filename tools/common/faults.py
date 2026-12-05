@@ -20,6 +20,13 @@
 
 manual_pose は、その時刻の推定姿勢 (EKF) をずらした姿勢を、手動の初期姿勢の専用トピックに送る (人が Web UI で
 おおよその姿勢を与える状況)。故障ではなく、手動の経路を確かめるためのもの。
+kidnap と manual_pose は、std ({xy [m], yaw [rad]}) で送る姿勢の標準偏差を指定できる (AMCL が粒子を撒く広さ)。
+ずれを 0 にして std を広げると、推定姿勢 (EKF) の周りに AMCL を撒き直す手順を再現できる。
+
+set_pose は、地図座標の姿勢 pose を送る (真値のない実機の記録で、出発時にオペレータが与えた姿勢を与える)。
+via で送り先を選ぶ: initialpose (既定。AMCL の /initialpose と EKF の /set_pose)、manual (手動の初期姿勢の
+専用トピック)、manual_as_given (照合しない手動の初期姿勢の専用トピック)。std は kidnap と同じ。
+    - {type: set_pose, at: 2.0, pose: {x: -37.5, y: -2.2, yaw: 3.1}, via: initialpose, std: {xy: 0.3, yaw: 0.1}}
 scan_jitter は、毎回のスキャンで ratio の割合のビームを選び、半分は欠測に、残りは距離を 0〜depth_m 伸ばす
 (植栽の葉が揺れて、手前と奥の当たりが入れ替わる状況)。
 scan_keep は、角度が sectors_deg ([low, high] の並び、度、センサ座標系) のどれかに入るビームだけを残す
@@ -63,6 +70,14 @@ amcl_off は故障ではなく走行の手順の再現で、区間の間、ウ�
 (事前地図のない区間を AMCL を止めて通るときの、自己位置監視の休止と、戻すときの照合を確かめる)。
 scan_halt と組み合わせると、地図と合わない区間を、スキャンが届かないことで代わりに作れる。
     - {type: amcl_off, start: 60.0, end: 360.0}
+gnss_primary も走行の手順の再現で、区間の間、GNSS ブリッジを「GNSS を主に使う」状態にする (単独測位も使う。
+ウェイポイントの入口の set_gnss_primary と同じ)。区間が終われば戻す。
+amcl_reseed は、その時刻に自己位置監視へ撒き直しを求める (ウェイポイントの amcl_reseed の最初の手順)。std
+({xy [m], yaw [rad]}) で広さを与える。amcl_off の区間の終わりより前 (予約の有効時間の中) に置くと、AMCL を
+戻すときに照合の代わりに撒き直す。
+    - {type: amcl_off, start: 5.0, end: 120.0}
+    - {type: gnss_primary, start: 5.0, end: 120.0}
+    - {type: amcl_reseed, at: 119.0, std: {xy: 2.5, yaw: 0.3}}
 
 区間の故障は、start と end の代わりに trigger: <名前> を与えると、時刻ではなく外からの指示で入れ切りする
 (Gazebo のシナリオで、ロボットが指定の場所に来たときに入れる)。trigger は allow_triggers を指定して
@@ -95,8 +110,11 @@ REQUIRED_PARAMS: Dict[str, List[str]] = {
     "gnss_accuracy": ["std_m"],
     "gnss_bias_field": ["anchor", "points"],
     "amcl_off": [],
+    "set_pose": ["pose"],
+    "gnss_primary": [],
+    "amcl_reseed": ["std"],
 }
-INSTANT_TYPES = {"kidnap", "manual_pose"}
+INSTANT_TYPES = {"kidnap", "manual_pose", "set_pose", "amcl_reseed"}
 
 
 @dataclass

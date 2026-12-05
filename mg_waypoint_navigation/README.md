@@ -59,6 +59,7 @@ GUI の [waypoint-tool](https://github.com/Chu-son/waypoint-tool) でも作れ�
 | Service | `~/load_map` | `mg_msgs/LoadMaps` | 測位用・計画用の地図を読み込ませる |
 | Service | `~/set_navigation_mode` | `mg_msgs/SetNavigationMode` | シーケンスの走行モードを変える (`set_navigation_mode` と同じ)。ゴールを走っていないときだけ受け付け、次のゴールから効く。途中から走り直すときの合わせ込み用 |
 | Service | `~/set_speed_limit` | `mg_msgs/SetSpeedLimit` | 速度の上限を変える (`set_speed_limit` と同じ)。いつでも受け付け、すぐ効く |
+| Service | `~/amcl_reseed` | `mg_msgs/AmclReseed` | `amcl_reseed` と同じ手順を今すぐ行う (Web UI から、地図と合わない区間の出口を手で通すとき)。走行の状態は変えない |
 | Service | `~/reset_distance` | `std_srvs/Trigger` | 走行距離 (`~/status` の `distance_traveled`) を 0 に戻す |
 | Subscriber | `odom_topic` (パラメータ) | `nav_msgs/Odometry` | 走行距離の積算の入力 |
 | Subscriber | `~/set_next_waypoint_index` | `std_msgs/Int16` | 次に向かうウェイポイントを指定する |
@@ -83,7 +84,7 @@ GUI の [waypoint-tool](https://github.com/Chu-son/waypoint-tool) でも作れ�
 
 ## ウェイポイントの形式
 
-YAML (v2.0)。各ウェイポイントの位置と、到達時のアクション (`service`、`publish`、`load_map`、`amcl_reset`、`wait`、`wait_trigger`、`set_navigation_mode`、`set_speed_limit` の 8 種) を書く。AMCL の入/切などは、`service` で指定する。
+YAML (v2.0)。各ウェイポイントの位置と、到達時のアクション (`service`、`publish`、`load_map`、`amcl_reset`、`amcl_reseed`、`wait`、`wait_trigger`、`set_navigation_mode`、`set_speed_limit` の 9 種) を書く。AMCL の入/切などは、`service` で指定する。
 形式と、v1 からの変換は [doc/waypoint_format.md](./doc/waypoint_format.md)。`waypoint_tool/` に、waypoint-tool 用のスキーマとテンプレート (ウェイポイントと `gnss_transform.yaml` の出力) がある。
 
 ## Behavior Tree

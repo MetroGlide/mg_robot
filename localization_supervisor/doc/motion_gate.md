@@ -112,6 +112,17 @@
 - 決着は、検証要求と同じく番号と結果 (`confirmed`・`relocated`) を状態に出す。推定器を戻すときの姿勢の跳びを、走行側 (例: 計画用地図の障害物の縁から出るときの判断) が照合の結果として受け取れるようにするため。番号はやめた時点で振り、イベント `localization.gate_resumed` の `verify_id` に出す。決まる前にまた止めたら `undecided`。
 - 自己位置監視の側の扱い (外す判定、復旧をしない) は [supervisor_node.md](./supervisor_node.md#推定器を外から止めている間)。
 
+### 撒き直して戻す
+
+区間の出口が、照合では決めにくい所 (環境が日によって変わる、似た形が並ぶ) にあるとき、照合が決まるのを待つと、その間はホイールオドメトリと GNSS のままで走る距離が延びる。走行の手順は、照合の代わりに推定器を撒き直させて戻せる (サービス `~/reseed_estimator`、[supervisor_node.md](./supervisor_node.md))。手動の初期姿勢を照合せずに使うときと同じ立場で、与える姿勢に誤差がある分を広さで表す。
+
+- 休止の間に受けたら予約し、止めるのをやめたときに、照合の代わりに撒き直す。休止していなければ、次の周期に撒き直す。
+- 撒き直しは、融合の結果の姿勢を中心に、要求の広さ (標準偏差) で、推定器だけを補正する (宛先 `estimator`)。融合の結果は動かさない (中心が融合の結果自身なので)。広さは上限 (`reseed_max_std_m`・`reseed_max_std_yaw_rad`) に収める。広く撒くほど誤った候補に収束しやすいため。
+- 撒き直したら、すぐに開ける。補正の後と同じく、猶予の間は遮断条件を使わず、その後は遮断条件と一定の距離ごとの確かめがふだんどおり働く。待っている検証要求は `undecided` で返す。自己位置監視が復旧の途中なら、復旧をやめる (手動の初期姿勢と同じ)。
+- 撒き直してから照合で確かめる (`pose_confirmed`) までは、走行制約の自己位置状況を疑義に置き、撒き直しの広さを誤差の見込みにする (余裕距離の短い所で減速する。[architecture_target.md](./architecture_target.md))。
+- 予約は、`reseed_expire_sec` の間に止めるのをやめなければ捨てる。新しく止めたときも捨てる (どちらもイベント `localization.reseed_dropped`)。捨てた後に止めるのをやめたら、ふだんどおり照合で決める。
+- 融合の結果の姿勢がなければ撒き直さず (`reseed_dropped`)、照合で決める。
+
 ## 判定だけのとき
 
 設定の `observe_only` (ノードの `gate_observe_only`) では、遮断条件の判定と照合は同じに行い、AMCL 検証ゲートの中では補正したものとして続ける (決めた姿勢を検証済み姿勢にする)。外へは何もしない: AMCL 検証ゲートは開けたまま、姿勢補正を出さず (`localization.pose_reset` に `applied=false`)、止める要求も出さない。大きい補正でも止まるのを待たずに決める。自己位置監視も通知だけになる。実機で、AMCL 検証ゲートが誤って閉じる率と、照合が決めた姿勢を測るのに使う。
@@ -144,8 +155,9 @@ AMCL 検証ゲートを閉じている間、融合は推定器なしで (GNSS �
 | :--- | :--- | :--- |
 | 購読 | 自己位置監視の設定の `sources` | 推定器・GNSS・融合の結果の姿勢、動き、地図とスキャン (自己位置監視と同じ入力のアダプタ、[plugins.md](./plugins.md#入力のアダプタ-sourceadapter)) |
 | 購読 | `gate.manual_pose_topic`・`gate.manual_pose_as_given_topic` | 手動の初期姿勢 (照合する・照合しない。`PoseWithCovarianceStamped`) |
+| サービス | `~/reseed_estimator` | 走行の手順からの推定器の撒き直し (`ReseedEstimator`、[撒き直して戻す](#撒き直して戻す)) |
 | クライアント | 対処の `gate` | ゲートの調停ノードの、自己位置監視の窓口 (`SetBool`、[gate_arbiter.md](./gate_arbiter.md)) |
-| 配信 | 役 (`role: estimator\|fused`) つきの `resetters` の送り先 | 姿勢補正 |
+| 配信 | 役 (`role: estimator\|fused`) つきの `resetters` の送り先 | 姿勢補正 (撒き直しは `estimator` の送り先だけ) |
 | 配信 | 対処 | 停止要求 (自己位置監視の `hold_requested` と AMCL 検証ゲートの止める要求の、どちらか) |
 | 配信 | `/localization/status` | 状態。自己位置監視の状態と AMCL 検証ゲートの状態の重い方 |
 
@@ -172,7 +184,8 @@ AMCL 検証ゲートを閉じている間、融合は推定器なしで (GNSS �
   - `localization.verify_requested`・`localization.verify_result`: 走行側の検証要求の受け付けと結果 (確かめた / 補正した / 決まらない)。
   - `localization.gnss_probation`: GNSS の再採用待機の始まり (申告の精度と、窓の中の最も悪い値)。
   - `localization.gate_scan_stale`・`localization.gate_scan_fresh`: スキャンが途絶えたので照合をやめた・戻った。
-  - `localization.gate_suspended`・`localization.gate_resumed`: 推定器を外から止めたので休止に入った (`by`: 止めた要求元)・やめたので照合を始めた (`verify_id`: 決着を出す番号)。`localization.manual_pose_ignored`: 休止の間の手動の初期姿勢を捨てた。
+  - `localization.gate_suspended`・`localization.gate_resumed`: 推定器を外から止めたので休止に入った (`by`: 止めた要求元)・やめたので照合を始めた (`verify_id`: 決着を出す番号。撒き直しを予約していれば `reseed: true` で、照合しない)。`localization.manual_pose_ignored`: 休止の間の手動の初期姿勢を捨てた。
+  - `localization.reseed_requested`・`localization.reseed_dropped`: 撒き直しの要求を受けた (`std_xy_m`・`std_yaw_rad`、休止の間で予約したか `reserved`)・予約を捨てた (`reason`: `expired`・`suspended`・`no fused pose`)。撒き直しは `localization.pose_reset` の `how: reseed` で出す。
 
 ## 評価
 

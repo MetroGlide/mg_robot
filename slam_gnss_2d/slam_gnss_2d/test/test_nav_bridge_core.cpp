@@ -92,6 +92,28 @@ TEST(NavBridgeCoreTest, ApplyVarianceScaleOnlyIncreases) {
   EXPECT_DOUBLE_EQ(ApplyVarianceScale(0.25, 0.5), 0.25);
 }
 
+TEST(NavBridgeCoreTest, GnssPrimaryAcceptsSingleThatNormalRejects) {
+  PositionQualityConfig normal;
+  normal.single_scale = 4.0;
+  normal.fix_floor_m = 0.4;
+  normal.fix_scale = 1.44;
+  const auto primary = WithGnssPrimary(normal, GnssPrimaryConfig{1.44, 49.0});
+  // hAcc 2.8 m の単独測位は、通常は捨て、GNSS を主に使う間は 1.44 倍の分散で使う
+  EXPECT_FALSE(PositionVariance(normal, CarrierSolution::kNone, 2.8).has_value());
+  ASSERT_TRUE(PositionVariance(primary, CarrierSolution::kNone, 2.8).has_value());
+  EXPECT_NEAR(*PositionVariance(primary, CarrierSolution::kNone, 2.8), 2.8 * 2.8 * 1.44, 1e-9);
+  // 上限は残る (hAcc 4.5 m → 2 × 分散 = 58 > 49)
+  EXPECT_FALSE(PositionVariance(primary, CarrierSolution::kNone, 4.5).has_value());
+  // Fix の下限と係数は変えない
+  EXPECT_DOUBLE_EQ(*PositionVariance(primary, CarrierSolution::kFixed, 0.01),
+                   *PositionVariance(normal, CarrierSolution::kFixed, 0.01));
+}
+
+TEST(NavBridgeCoreTest, GnssPrimaryIgnoresExternalVarianceScale) {
+  EXPECT_DOUBLE_EQ(EffectiveVarianceScale(false, 100.0), 100.0);
+  EXPECT_DOUBLE_EQ(EffectiveVarianceScale(true, 100.0), 1.0);
+}
+
 TEST(PublishGateTest, DoesNotPublishWhileStoppedEvenIfGnssWanders) {
   PublishGate gate{PublishGateConfig{}};
   EXPECT_EQ(gate.Check({0.0, 0.0}, Point2{0.0, 0.0}), PublishVerdict::kPublish);

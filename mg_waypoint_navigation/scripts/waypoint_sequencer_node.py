@@ -22,11 +22,11 @@ from mg_msgs.msg import ActivityLamp, ActivityLampTable
 from mg_msgs.msg import NavigationActivity, PauseRequest, SequencerStatus
 from mg_msgs.msg import WaypointInfo
 from mg_msgs.msg import WaypointList as WaypointListMsg
-from mg_msgs.srv import LoadMaps, SendGoal, SetNavigationMode, SetSpeedLimit, StartSequence, TriggerSequence
+from mg_msgs.srv import AmclReseed, LoadMaps, SendGoal, SetNavigationMode, SetSpeedLimit, StartSequence, TriggerSequence
 
 from mg_utils.event_log import EventLog
 from mg_waypoint_navigation.map_check import check_waypoint_maps
-from mg_waypoint_navigation.waypoint import WaypointList, WaypointsLoader
+from mg_waypoint_navigation.waypoint import ActionConfig, WaypointList, WaypointsLoader
 from mg_waypoint_navigation.waypoint_sequencer.activity import (
     ActivityDebouncer,
     ActivityInputs,
@@ -215,6 +215,11 @@ class WaypointSequencerNode(Node):
         )
         self._set_speed_limit_srv = self.create_service(
             SetSpeedLimit, "~/set_speed_limit", self._on_set_speed_limit_srv
+        )
+        # 撒き直しは他のノードのサービスの応答を待つので、他のサービスを止めないよう別のグループで受ける
+        self._amcl_reseed_srv = self.create_service(
+            AmclReseed, "~/amcl_reseed", self._on_amcl_reseed_srv,
+            callback_group=ReentrantCallbackGroup()
         )
 
         self._set_index_sub = self.create_subscription(
@@ -420,6 +425,13 @@ class WaypointSequencerNode(Node):
             return response
         response.success = True
         response.message = f"speed limit: {limit:.2f} m/s" if limit > 0.0 else "speed limit: none"
+        return response
+
+    def _on_amcl_reseed_srv(self, request: AmclReseed.Request, response: AmclReseed.Response):
+        config = ActionConfig(
+            type="amcl_reseed", std_xy_m=request.std_xy_m, std_yaw_rad=request.std_yaw_rad,
+            nomotion_updates=request.nomotion_updates)
+        response.success, response.message = self._fsm.run_action_now(config)
         return response
 
     def _on_set_index(self, msg: Int16):
