@@ -8,15 +8,16 @@
 | :--- | :--- | :--- |
 | `LaserScanRangeFilter` | 近すぎる点と、遠すぎる点 | 近距離のノイズが障害物として記録されるのを防ぐ |
 | `LaserScanBoxFilter` | `base_footprint` 基準の箱の中の点 | 自車の支柱やケーブルが、障害物として見えるのを防ぐ |
+| `LaserScanAngularBoundsFilterInPlace` | 機体の左の決まった角度の扇形の点 | 機体の左にある物 (LiDAR の面の高さ) が死角を作り、扇形の中には物そのものと、物の縁で手前と奥の距離が混ざった点 (混合画素) しか出ない。物は箱の外にはみ出るので、箱では落ちない |
 
-落とした点は、範囲のフィルタでは 0.0、箱のフィルタでは NaN になる。コストマップ (`top_obstacle_layer`) と `collision_monitor` は、どちらも無効な点として読み捨てる。
+落とした点は、範囲のフィルタでは 0.0、箱と角度のフィルタでは NaN になる。コストマップ (`top_obstacle_layer`) と `collision_monitor` は、どちらも無効な点として読み捨てる。
 
 ## 誰が使うか
 
 | 使う | 入力 |
 | :--- | :--- |
 | コストマップ (`local_costmap`、`global_costmap`)、`collision_monitor` | 前処理後の `/scan_filtered/scan_top_lidar` |
-| AMCL、SLAM | 生の `/scan_top_lidar` (地図との照合に、自車の点は影響しないので、加工しない) |
+| AMCL、SLAM | 生の `/scan_top_lidar` (地図照合に、自車の点は影響しないので、加工しない) |
 
 rosbag の再生では、`mg_navigation` の `bag_play.launch.py` が、bag の生のスキャンからこの前処理を動かす。
 
@@ -29,6 +30,8 @@ rosbag の再生では、`mg_navigation` の `bag_play.launch.py` が、bag の�
 - `collision_monitor` の `PolygonStop` は、この箱の外に置く (箱の中の点は消えているため、中に置いても検知できない)。
 
 箱を大きくすると、自車の近くの障害物も落とすので、footprint から離れすぎないようにする。
+
+角度の扇形は、LiDAR の座標 (機体に対して yaw 180 度) の角度で書く。扇形の中は死角なので、落としても奥の物を見失わない。扇形を広げると、死角の外の障害物も落とすので、縁 (死角の外の壁などが見えている角度) までにとどめる。範囲の外を落とす版 (`LaserScanAngularBoundsFilter`) を使わないこと、扇形が狭いことは `test_nav2_params_consistency.py` が検査する。機体の左の物の位置を変えたら、生のスキャンで死角の角度を確かめて範囲を見直す。
 
 ## 運用
 

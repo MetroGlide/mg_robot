@@ -20,6 +20,7 @@ import {
   LocalizationActions,
   MapActions,
 } from "../waypoint-actions/WaypointActionsSection";
+import SequenceSettingsActions from "../waypoint-actions/SequenceSettingsActions";
 import RosbagReplaySection from "../sections/RosbagReplaySection";
 import ContainerControl from "./ContainerControl";
 import SimulationActions from "./SimulationActions";
@@ -109,6 +110,9 @@ export default function ActionsCard({
       <div className="mt-2 max-h-[calc(100vh-29rem)] space-y-2 overflow-y-auto">
           <Disclosure title="走行" storageKey="actions.drive">
             <DriveTools {...drive} />
+          </Disclosure>
+          <Disclosure title="区間の設定 (走行モード・速度の上限)" storageKey="actions.sequence">
+            <SequenceSettingsActions client={client} />
           </Disclosure>
           <Disclosure title="自己位置 (AMCL / GNSS)" storageKey="actions.localization" defaultOpen>
             <LocalizationActions client={client} />

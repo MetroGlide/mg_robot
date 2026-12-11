@@ -10,6 +10,8 @@
 
 1. **日本語でのコミュニケーション**
    - チャットでの回答、コードへのコメント、ドキュメントの記述（Artifacts含む）はすべて**日本語**で行ってください。
+   - 和語を使わず、熟語とカタカナ語で説明すること。
+   - セッション内での用語定義は避け、一般的な専門用語を使用すること。定義した用語は毎回簡潔に説明すること。
 2. **計画の事前合意**
    - ユーザーから「計画」や「方針」を求められた場合、勝手にコード編集などの実装フェーズへ進まないでください。まずは提案を行い、ユーザーの合意を得てから次のステップに進んでください。
 3. **ファイル・Git操作の制限**
@@ -51,10 +53,13 @@ make bag-plot-scans   # LiDARスキャン点群を2D画像化（NODES=1:20等で
 make bag-eval-slam SLAM_DIR=<SLAM出力>  # SLAM出力をRTK(GNSS)と比較して評価
 make bag-eval-localization BAG=<bag> [GT_DIR=<SLAM出力>]  # 自己位置推定(EKF融合)の評価。滑らかさ・真値との誤差・NEES・AMCL遅延
 tools/scripts/run_localization_variant.sh <名前> [ekf.KEY=V amcl.KEY=V ...]  # 自己位置推定のパラメータ変種をrosbag再生で評価（実機不要。tools/README.md）
+make bag-nav-replay BAG=<bag> START=<秒|時刻> DURATION=<秒> PLANNING_MAP=<yaml> WAYPOINT=<yaml> OUT=<dir>  # 実機のbagでナビをオープンループで再生（停止の原因のコストマップを見る。make bag-eval-nav-replay で実機と比べる。tools/doc/nav_replay.md）
+make waypoint-validate  # ウェイポイントのファイルを走行前に検証（WAYPOINT=<yaml>、開発PCでロボット用の地図を調べるときは MAP_DIR=<dir>）
 make scenario-validate  # シナリオYAMLの静的検証（シミュレータ不要）
 make scenario-test SCENARIO=<名前|パス>  # Gazebo+Nav2を起動して1本実行（ヘッドレス、GUI=1で表示）。詳細は mg_scenario_test/README.md
 make scenario-test-all TIER=smoke  # 回帰テストをスタック起動し直しで一括実行（TIER省略で全件。実装変更後はsmokeを実行）
 make scenario-test SCENARIO=<名前> ROBOT=<実機PCのIP>  # シミュレータは開発PC、ナビゲーションスタックは実機PCで実行（scenario-test-allにも指定可。mg_scenario_test/README.md）
+make scenario-plot RESULT=<結果のdir>  # 記録つきのシナリオの結果を図にする (COMPARE="<dir>=<名前> ..." で構成どうしを比較)
 make scenario-env GUI=1  # attach用にシミュレータ+ナビゲーションを起動したままにする（make scenario-test-attach で起動し直さずに実行。Web UI の Scenario Test ページからも操作可）
 ```
 
@@ -83,6 +88,7 @@ source /opt/ros/humble/setup.bash && source /root/ros2_ws/install/setup.bash
 - `nav2_pkg` は**カスタム修正済み**のNav2（アップストリームと差分あり）。`geometry2_pkg` は上流の `tf2` の取り込み（apt が追いついたら削除）。どちらも文書を含めて変更しない。
 - `mg_simulator_client`（Unityシミュレータ用）は現在未使用。
 - `mg_navigation` の自己位置推定の構成は [doc/localization.md](./mg_navigation/doc/localization.md)。
+- `localization_supervisor` (と `localization_supervisor_msgs`) はロボットに依存しないフレームワークで、`mg_*` に依存させない (テストで確かめている)。MG 固有の設定・launch・部品は `mg_localization_supervisor` に置く。
 
 ## 重要なコード規約
 
@@ -132,6 +138,7 @@ node_name:
 - プロジェクト全体: [README.md](./README.md)（入口）と [doc/](./doc/)（システム構成・Docker・コマンド・環境変数・運用手順）
 - 状態監視（diagnostics）とイベントログの規約: [doc/monitoring.md](./doc/monitoring.md)。診断は `diagnostic_updater` で出し、判定は発信元のノードが1回だけ行う。イベントは `evt=<domain>.<event> key=value` の書式で出す。ソースにロボットのバージョン名（`mg01` など）を書かない
 - 書き方の規約 (文書の種類、値を書かない、1 つの事実は 1 か所): [doc/documentation_guide.md](./doc/documentation_guide.md)。設定値・既定値は文書に書かず、yaml・launch・`.env.example` を正とする
+- 着手していない拡張のアイデア (構想): [doc/ideas/](./doc/ideas/README.md)。実装の前のアイデアや、見送った案はここに残し、パッケージの文書には混ぜない。着手したら設計を正式な文書に移して削除する
 - パッケージごと: パッケージルートの `README.md`（役割・ノード・launch・使い方の入口）と、詳細を書く `doc/`（ディレクトリ名は `doc/` に統一）
 - パッケージ固有の開発ルールは、そのパッケージの `README.md` または `doc/` に書き、パッケージ内に `AGENTS.md` を新設しない。本ファイルには要点とリンクだけを載せる
 - コードを変更したときは、対応する README・doc（launch引数の名前、トピック名、パラメータの意味や関係など）も実装に合わせて更新する
@@ -179,11 +186,18 @@ make test pkg=mg_waypoint_navigation
 | `tools/scripts/rosbag_modify_base.py` | rosbag内の特定トピック修正・書き換え |
 | `tools/scripts/bag_to_json.py` | rosbagの指定トピック/全メッセージのJSONダンプ |
 | `tools/scripts/eval_slam.py`<br>(`make bag-eval-slam`) | SLAM出力をRTK(GNSS)と比較して評価 |
+| `tools/scripts/measure_gnss_map_offset.py`<br>(`make bag-gnss-map-offset`) | 走行のスキャンを地図に照合し、地図とGNSSの場所ごとのずれを測る・全体とグループごとの剛体に分けて当てはめる |
+| `tools/scripts/move_wptroj_groups.py` | waypoint-toolのプロジェクトのグループを剛体で動かし、別名で保存する（ずれの計測の「直す動き」を当てる） |
 | `tools/scripts/run_slam_variant.sh` | SLAMのパラメータ変種をオフライン実行して評価まで一括実行 |
 | `tools/scripts/make_sim_gnss_transform.py` | シミュレータのワールドSDFからGNSSブリッジ用の`gnss_transform.yaml`を生成 |
 | `tools/scripts/eval_localization.py`<br>(`make bag-eval-localization`) | 自己位置推定の評価（滑らかさ・真値との誤差・NEES・AMCL遅延・故障からの復旧） |
 | `tools/scripts/run_localization_variant.sh` | 自己位置推定のパラメータ変種をrosbag再生で評価（センサ故障の注入にも対応）。データセットは`tools/datasets/localization/` |
+| `tools/scripts/eval_localization_offline.py` | 自己位置監視の判定と総合を、再生評価の記録で実時間を待たずに評価（記録した標本への故障注入、プロファイルの比較） |
+| `tools/scripts/nav_replay.sh`<br>(`make bag-nav-replay`)、`eval_nav_replay.py`<br>(`make bag-eval-nav-replay`) | 実機のbagの区間でナビ（コストマップ・計画・RPP・BT）をオープンループで再生し、実機の停止と比べる。停止の原因のコストマップの確認と、ナビの設定の変種の比較 |
+| `tools/scripts/plot_scenario.py`<br>(`make scenario-plot`) | シナリオテストの結果 (記録つき) の軌跡・時系列と、構成どうしの比較を図にする |
 | `tools/scripts/calib_wheel_odom.py` | 走行ログとSLAM出力からホイールオドメトリのスケール・バイアス・遅れを推定 |
+| `tools/scripts/calib_camera_ground.py`<br>(`make calib-camera` / `make bag-calib-camera`) | 深度で見た地面から、カメラの取り付け角度 (URDF の roll・pitch・z) を推定 (現地では平らな床に止めて起動) |
+| `tools/scripts/eval_depth_ghost.py`<br>(`make bag-eval-depth-ghost`) | 深度の障害物検出の、誤対応らしい検出 (一過性の検出・浮いた塊) を数える。カメラ設定の比較に使う |
 
 ### 解析結果・可視化画像の保存先切り替え
 

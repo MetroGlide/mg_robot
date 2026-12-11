@@ -3,7 +3,9 @@ ARG ROS_DISTRO=humble
 FROM ros:${ROS_DISTRO}-ros-base AS dev
 
 ARG DEBIAN_FRONTEND=noninteractive
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends \
     build-essential cmake git pkg-config \
     ros-${ROS_DISTRO}-gtsam \
     libnanoflann-dev \
@@ -12,6 +14,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libyaml-cpp-dev \
     libopencv-dev \
     ros-${ROS_DISTRO}-ublox-msgs \
+    ros-${ROS_DISTRO}-diagnostic-updater \
     ros-${ROS_DISTRO}-rosbag2-cpp \
     ros-${ROS_DISTRO}-rosbag2-storage-mcap \
     ros-${ROS_DISTRO}-tf2-ros \

@@ -25,6 +25,9 @@ def generate_launch_description():
     publish_activity_arg = launch_argument_creator.create(
         "publish_activity", default="true"
     )
+    check_waypoint_maps_arg = launch_argument_creator.create(
+        "check_waypoint_maps", default="true"
+    )
 
     return LaunchDescription(
         [
@@ -42,6 +45,7 @@ def generate_launch_description():
                             initial_planning_map_arg.launch_config, value_type=str),
                         "publish_waypoint_status": publish_status_arg.launch_config,
                         "publish_activity": publish_activity_arg.launch_config,
+                        "check_waypoint_maps": check_waypoint_maps_arg.launch_config,
                     }
                 ],
                 output="screen",

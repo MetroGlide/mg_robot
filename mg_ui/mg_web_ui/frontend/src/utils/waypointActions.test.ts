@@ -3,13 +3,20 @@ import {
   buildMessageTemplate,
   describeAmclGate,
   describeGnssGate,
+  parseReseedRequest,
   describeServiceResponse,
+  describeVerifyResponse,
   GOAL_BT_OPTIONS,
+  formatSpeedLimit,
   isGoalBtMode,
+  isSequenceMode,
   mapDisplayName,
   parseJsonObject,
   parseNavigationMode,
+  parseSpeedLimit,
+  relocalizeService,
 } from "./waypointActions";
+import { SERVICES } from "../ros/services";
 
 describe("parseJsonObject", () => {
   it("treats empty input as an empty object", () => {
@@ -89,16 +96,18 @@ describe("parseNavigationMode", () => {
 });
 
 describe("goal BT options", () => {
-  it("offers the three modes the sequencer accepts, Nav2 default first", () => {
+  it("offers the modes the sequencer accepts, Nav2 default first", () => {
     expect(GOAL_BT_OPTIONS.map((o) => o.value)).toEqual([
       "default",
       "normal",
       "queue_wait",
+      "keep_moving",
     ]);
   });
 
   it("recognizes only those modes", () => {
     expect(isGoalBtMode("queue_wait")).toBe(true);
+    expect(isGoalBtMode("keep_moving")).toBe(true);
     expect(isGoalBtMode("fast")).toBe(false);
     expect(isGoalBtMode("")).toBe(false);
   });
@@ -179,6 +188,21 @@ describe("describeGnssGate", () => {
   });
 });
 
+describe("parseReseedRequest", () => {
+  it("accepts positive widths", () => {
+    expect(parseReseedRequest("2.5", "0.3")).toEqual({
+      ok: true,
+      request: { std_xy_m: 2.5, std_yaw_rad: 0.3, nomotion_updates: 0 },
+    });
+  });
+  it("rejects empty, zero and negative widths", () => {
+    expect(parseReseedRequest("", "0.3").ok).toBe(false);
+    expect(parseReseedRequest("0", "0.3").ok).toBe(false);
+    expect(parseReseedRequest("2.5", "-1").ok).toBe(false);
+    expect(parseReseedRequest("abc", "0.3").ok).toBe(false);
+  });
+});
+
 describe("mapDisplayName", () => {
   it("shows the file name", () => {
     expect(mapDisplayName("/root/ros2_data/map/localization_1.yaml")).toBe(
@@ -188,5 +212,80 @@ describe("mapDisplayName", () => {
 
   it("shows a dash when nothing is loaded", () => {
     expect(mapDisplayName("")).toBe("—");
+  });
+});
+
+describe("relocalizeService", () => {
+  it("prefers the GNSS initializer, then the gate's map matching", () => {
+    expect(
+      relocalizeService([
+        SERVICES.GNSS_AMCL_REINIT,
+        SERVICES.LOCALIZATION_REQUEST_VERIFY,
+      ]),
+    ).toBe(SERVICES.GNSS_AMCL_REINIT);
+    expect(relocalizeService([SERVICES.LOCALIZATION_REQUEST_VERIFY])).toBe(
+      SERVICES.LOCALIZATION_REQUEST_VERIFY,
+    );
+    expect(relocalizeService([])).toBeNull();
+  });
+});
+
+describe("describeVerifyResponse", () => {
+  it("reports support and acceptance", () => {
+    expect(
+      describeVerifyResponse({
+        supported: false,
+        accepted: false,
+        id: 0,
+        message: "",
+      }).ok,
+    ).toBe(false);
+    expect(
+      describeVerifyResponse({
+        supported: true,
+        accepted: false,
+        id: 0,
+        message: "too early",
+      }),
+    ).toEqual({ ok: false, text: "not accepted: too early" });
+    expect(
+      describeVerifyResponse({
+        supported: true,
+        accepted: true,
+        id: 7,
+        message: "",
+      }),
+    ).toEqual({
+      ok: true,
+      text: "verify requested (id 7)",
+    });
+  });
+});
+
+describe("isSequenceMode", () => {
+  it("accepts only the sequence modes (not the Nav2 default)", () => {
+    expect(isSequenceMode("keep_moving")).toBe(true);
+    expect(isSequenceMode("default")).toBe(false);
+  });
+});
+
+describe("parseSpeedLimit", () => {
+  it("accepts zero and positive numbers", () => {
+    expect(parseSpeedLimit(" 0.3 ")).toEqual({ ok: true, value: 0.3 });
+    expect(parseSpeedLimit("0")).toEqual({ ok: true, value: 0 });
+  });
+
+  it("rejects empty, negative and non-numbers", () => {
+    for (const text of ["", "-0.1", "slow", "Infinity"]) {
+      expect(parseSpeedLimit(text).ok).toBe(false);
+    }
+  });
+});
+
+describe("formatSpeedLimit", () => {
+  it("shows no limit for zero and unknown before the first message", () => {
+    expect(formatSpeedLimit(0)).toBe("上限なし");
+    expect(formatSpeedLimit(0.3)).toBe("0.30 m/s");
+    expect(formatSpeedLimit(null)).toBe("不明");
   });
 });

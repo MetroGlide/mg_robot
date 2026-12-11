@@ -12,16 +12,21 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/WaypointInfo.msg"
   "msg/SequencerStatus.msg"
   "msg/NavigationActivity.msg"
+  "msg/ActivityLamp.msg"
+  "msg/ActivityLampTable.msg"
+  "msg/PathCandidateCheck.msg"
   "msg/WaypointList.msg"
   "msg/PoseGraphDiff.msg"
-  "msg/LocalizationStatus.msg"
-  "msg/GateArbiterState.msg"
   "msg/LoadedMaps.msg"
   "srv/ResetSimRobotPose.srv"
   "srv/StartSequence.srv"
+  "srv/TriggerSequence.srv"
   "srv/LoadMaps.srv"
   "srv/SendGoal.srv"
   "srv/GetPoseGraph.srv"
+  "srv/SetNavigationMode.srv"
+  "srv/SetSpeedLimit.srv"
+  "srv/AmclReseed.srv"
   DEPENDENCIES builtin_interfaces geometry_msgs std_msgs
 )
 

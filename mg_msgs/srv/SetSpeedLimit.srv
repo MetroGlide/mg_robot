@@ -1,0 +1,7 @@
+# ウェイポイントで指定する速度の上限 (set_speed_limit と同じ) を変える。いつでも受け付け、すぐ効く。次に変えるまで保つ
+
+# 上限 [m/s]。0 は上限なし
+float64 speed_mps
+---
+bool success
+string message

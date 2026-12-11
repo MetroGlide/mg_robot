@@ -19,15 +19,21 @@
              経路の近くが塞がっている間は再計画しない (急に現れた障害物は、迂回せずにまず
              failure_tolerance の間待ち、居座ればリカバリーで迂回する)。
              Inverter と IsPathBlocked の行を外すと、迂回路があれば待たずにすぐ乗る動きになる
-             (リカバリーはそのまま使える) -->
+             (リカバリーはそのまま使える)。
+             CommitPath の switch_hold_time は、今と別のルート (コーンの反対側、横切る人を避ける側) の候補を、
+             同じルートのまま出続けるまで採用しない時間 [s]。長いほど振れと追いかけが減るが、遠くで見つけた
+             静止物への迂回が遅れ、止まってリカバリーで迂回することが増える。0 にすると、すぐ乗る従来の動きに戻る。
+             ゴールの更新とリカバリーの CommitPath には付けない (付けると塞がった経路を保ってしまう)。
+             IsPathBlocked の名前は、シーケンサが「経路が塞がっていて待機中」の判定に使う (bt_progress.py) -->
         <RateController hz="1.0">
           <ForceSuccess>
             <Sequence name="ReplanPath">
               <Inverter>
-                <IsPathBlocked path="{path}"/>
+                <IsPathBlocked name="HoldReplanWhileBlocked" path="{path}"/>
               </Inverter>
               <ComputePathToPose goal="{goal}" path="{candidate_path}" planner_id="GridBased"/>
-              <CommitPath candidate="{candidate_path}" goal="{goal}" path="{path}"/>
+              <CommitPath candidate="{candidate_path}" goal="{goal}" path="{path}"
+                          switch_hold_time="3.0"/>
             </Sequence>
           </ForceSuccess>
         </RateController>
@@ -45,6 +51,22 @@
         <IsPathClear path="{path}"/>
         <Fallback name="RecoveryLadder">
 
+          <!-- 計画用地図の障害物 (進入禁止の領域) にめり込んでいると、プランナが「始点が致死」で計画できない。
+               めり込んでいれば、自己位置監視に検証要求 (地図照合を 1 回) を出し、今の自己位置を確かめられたときだけ、
+               その領域の外の最も近い位置を始点にして計画し、領域から出る (走行はセンサだけのローカルコストマップが見る)。
+               別の姿勢へ補正したときは次の段階で計画し直し、決まらないときは自己位置監視が止めて照合する。
+               自己位置監視が確かめを扱えない構成 (AMCL 検証ゲートなし) では、従来どおり自己位置監視の状態が NORMAL かで決める。
+               めり込んでいなければ FindFreeStart が失敗して、次の段階へ進む。この段階を外すと脱出しない -->
+          <Sequence name="EscapeKeepout">
+            <FindFreeStart free_start="{free_start}"/>
+            <VerifyLocalization/>
+            <ComputePathToPose goal="{goal}" start="{free_start}" path="{candidate_path}" planner_id="GridBased"/>
+            <CommitPath candidate="{candidate_path}" goal="{goal}" path="{path}"/>
+            <Inverter>
+              <IsPathBlocked path="{path}"/>
+            </Inverter>
+          </Sequence>
+
           <!-- 今のコストマップで引き直す -->
           <Sequence name="Replan">
             <ComputePathToPose goal="{goal}" path="{candidate_path}" planner_id="GridBased"/>
@@ -55,10 +77,13 @@
           </Sequence>
 
           <!-- 残った障害物の痕跡を消して引き直す。クリア直後の空の地図で通れると判定しないよう、
-               グローバル・ローカルのコストマップが作り直されて届くまで (両方の更新周期より長く) 待つ -->
+               グローバル・ローカルのコストマップが作り直されて届くまで (両方の更新周期より長く) 待つ。
+               クリアは全層を作り直すので、地図が広いとグローバルは既定の応答待ち (bt_navigator の
+               default_server_timeout) に収まらず、失敗扱いで待ちと引き直しが飛ばされる。そのため応答待ちを
+               個別に延ばす (待つ間も BT は止まらない) -->
           <Sequence name="ClearAndReplan">
-            <ClearEntireCostmap name="ClearLocalCostmap" service_name="local_costmap/clear_entirely_local_costmap"/>
-            <ClearEntireCostmap name="ClearGlobalCostmap" service_name="global_costmap/clear_entirely_global_costmap"/>
+            <ClearEntireCostmap name="ClearLocalCostmap" service_name="local_costmap/clear_entirely_local_costmap" server_timeout="1000"/>
+            <ClearEntireCostmap name="ClearGlobalCostmap" service_name="global_costmap/clear_entirely_global_costmap" server_timeout="1000"/>
             <Wait wait_duration="2"/>
             <ComputePathToPose goal="{goal}" path="{candidate_path}" planner_id="GridBased"/>
             <CommitPath candidate="{candidate_path}" goal="{goal}" path="{path}"/>

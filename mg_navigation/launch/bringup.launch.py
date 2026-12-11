@@ -40,10 +40,22 @@ def generate_launch_description():
         'use_gnss_amcl_initializer', default="true")
     # 自己位置の監視ノード (none | watchdog | supervisor)
     localization_monitor_arg = launch_argument_creator.create(
-        'localization_monitor', default="watchdog")
-    supervisor_params_file_arg = launch_argument_creator.create(
-        'supervisor_params_file',
-        default=os.path.join(pkg_dir, 'params', 'localization_supervisor.yaml'))
+        'localization_monitor', default="supervisor")
+    # 監視が watchdog のとき、自己位置監視ノードを並行して通知だけで動かすか
+    localization_supervisor_arg = launch_argument_creator.create(
+        'localization_supervisor', default="false")
+    supervisor_config_arg = launch_argument_creator.create(
+        'supervisor_config',
+        default=os.path.join(
+            get_package_share_directory('mg_localization_supervisor'), 'config', 'supervision.yaml'))
+    # 自己位置監視ノードの中で AMCL 検証ゲートを使うか (localization_monitor:=supervisor のとき)
+    localization_gate_arg = launch_argument_creator.create(
+        'localization_gate', default="false")
+    localization_profile_arg = launch_argument_creator.create(
+        'localization_profile', default="")
+    # AMCL の params に重ねる自己位置推定のプリセット (params/localization_presets/<名前>.yaml。空は重ねない)
+    localization_preset_arg = launch_argument_creator.create(
+        'localization_preset', default="")
     use_waypoints_follower_arg = launch_argument_creator.create(
         'use_waypoints_follower', default="true")
     waypoints_load_path_arg = launch_argument_creator.create(
@@ -70,10 +82,9 @@ def generate_launch_description():
     )
     record_bag_arg = launch_argument_creator.create(
         'record_bag', default="false")
-    # グローバルプランナ: params/planner_<名前>.yaml を読み込む (smac_lattice | navfn)。
-    # 実機で計画の負荷が高い場合は global_planner:=navfn で従来の NavFn に戻せる。
+    # グローバルプランナ: params/planner_<名前>.yaml を読み込む (navfn | smac_lattice)。
     global_planner_arg = launch_argument_creator.create(
-        'global_planner', default="smac_lattice")
+        'global_planner', default="navfn")
 
     localization_map_yamL_file_arg = launch_argument_creator.create(
         'localization_map', default=os.path.join(pkg_dir, 'map', 'map.yaml'))
@@ -150,7 +161,11 @@ def generate_launch_description():
                               'use_respawn': use_respawn_arg.launch_config,
                               'use_gnss_amcl_initializer': use_gnss_amcl_initializer_arg.launch_config,
                               'localization_monitor': localization_monitor_arg.launch_config,
-                              'supervisor_params_file': supervisor_params_file_arg.launch_config,
+                              'localization_supervisor': localization_supervisor_arg.launch_config,
+                              'supervisor_config': supervisor_config_arg.launch_config,
+                              'localization_gate': localization_gate_arg.launch_config,
+                              'localization_profile': localization_profile_arg.launch_config,
+                              'localization_preset': localization_preset_arg.launch_config,
                               'container_name': 'nav2_container'}.items()
         ),
 

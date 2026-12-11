@@ -20,6 +20,13 @@ make build-robot                # 実機向けにイメージをビルド
 ```
 
 - センサは `/dev/ttyRobot-*` の名前で接続する (udev ルール: `mg_drivers/config/usb-serial-devices.rules`。デバイスの一覧は [system_architecture.md](./system_architecture.md#センサとデバイス))。
+- udev ルールは、ホスト (ロボットの PC) に 1 回だけ入れる。入れた後、USB を挿し直すと `/dev/ttyRobot-*` ができる。
+
+  ```bash
+  sudo cp mg_drivers/config/usb-serial-devices.rules /etc/udev/rules.d/
+  sudo udevadm control --reload-rules && sudo udevadm trigger
+  ls -l /dev/ttyRobot-*           # MMI なら /dev/ttyRobot-mmi
+  ```
 - 実機では `.env` の `SIMULATION=false` にする。
 - GUI (RViz2) を使う PC では、先に `make xhost` を実行する。
 
@@ -73,7 +80,17 @@ slam_toolbox による SLAM (`make slam`) もある。GNSS を使わない場合
 
 [waypoint-tool](https://github.com/Chu-son/waypoint-tool) で、地図の上にウェイポイントを置き、`waypoint.yaml` を出力する (`WAYPOINT_PATH` に置く)。
 形式と手順は [mg_waypoint_navigation の doc/waypoint_format.md](../mg_waypoint_navigation/doc/waypoint_format.md)。
+出力したら、走行の前に `make waypoint-validate` で検証する ([検証の内容](../mg_waypoint_navigation/doc/waypoint_format.md#検証))。
 地図を位置合わせして回した場合は、同じツールで `gnss_transform.yaml` も出力できる。
+
+### 事前地図のない区間 (駐車場など)
+
+区間の中は AMCL を止め、ホイールオドメトリと GNSS で走る。障害物は事前に描かず、センシングで避ける。
+
+- ウェイポイント: 区間の入口の WP で AMCL を切り (`amcl_off`) 速度の上限を下げ (`set_speed_limit`)、出口の WP で AMCL を入れて (`amcl_on`) 上限を外す ([waypoint_format.md の例](../mg_waypoint_navigation/doc/waypoint_format.md#例-amcl-を止める区間))。入口・出口では一旦止まる。出口は、地図のある側の、スキャンが地図とよく合う所に置く。区間の中の点は、通路の中央に、経路に沿って置く (見えない低い物 (車止め・縁石) を避け、遠回りの上限で経路を棄却しないため)。
+- 区間の点は衛星写真で置く。ウェイポイントと `gnss_transform.yaml` は、同じ waypoint-tool のプロジェクトから同時に出力する (変換を直したら、ウェイポイントも出力し直す)。区間の中は GNSS で走るので、両方が同じ位置合わせから出ていれば、地図と GNSS のずれは効かない (効くのは区間の境目)。
+- 計画用の地図: 区間を覆う範囲まで、地図を用意する側で広げておく (global_costmap は計画用の地図の範囲でしか経路を引けない)。区間の中は空きにし、障害物は描かない (自己位置がずれると、描いた障害物にロボットが入り込んで止まる)。
+- 途中の WP から走り直すとき: 入口のアクションを通らないので、区間の中から走り直すときは、Web UI の操作のカードで AMCL を切り (自己位置の節。区間で GNSS を主に使うなら GNSS primary も入れる)、走行モードと速度の上限を合わせて (区間の設定の節) から始める。出口を手で通すときは、同じ節の「Reseed AMCL here」で出口のアクション `amcl_reseed` と同じ手順を行える。
 
 ## 5. 自律走行
 
@@ -85,6 +102,7 @@ make ui-all                     # Web UI (foxglove-bridge・system-manager・web
 - ブラウザで `http://<ロボットの IP>:8080` を開く。操作は [mg_ui の README](../mg_ui/README.md)。
 - 起動時は、GNSS の測位が良くなるのを待って、AMCL と EKF の初期姿勢を決める。自己位置推定の仕組みと、ずれたときの動作は [mg_navigation の README](../mg_navigation/README.md)。
 - ウェイポイントの走行、一時停止、地図の切り替えは Web UI から行う。
+- MMI (操作盤) の LED1 が橙で点滅している間は、SW1 を押すと走行を始める (`wait_trigger` の待ちと、IDLE からの開始)。緑の点灯は、押しても始まらない状態。LED2 が赤なら、シーケンサか `mmi_switch_node` と通信できていない ([mg_drivers の README](../mg_drivers/README.md#mmi-の物理スイッチ-mmi_switch_nodepy))。
 
 ## 6. 走行ログの収録と解析
 

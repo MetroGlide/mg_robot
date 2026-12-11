@@ -69,8 +69,8 @@ AMCL の復帰処理の確認に使える。
   膨張領域のために、プランナが経路を作れない座標がある (例: (8, 0) には到達できない)。新しいゴールは実際に到達できるか
   一度確かめる。到達を確認済みの座標は `scenarios/data/` の waypoint ファイルを参照。
 - **狭い通路・回廊のシナリオ**: 回廊が進路の脇にあるだけだと、コストの低い迂回が選ばれて回廊を通らない (通ったことを確認したい場合は、
-  回廊の内側からスタートし、後方と両脇を壁で囲んで出口以外の抜け道をなくす)。通れる幅の回廊の内側からのスタートは、Smac Lattice が
-  計画に失敗するため、回帰シナリオにできていない ([既知の問題](../scenarios/README.md))。通れない幅の回廊は `narrow_corridor_blocked` を参照。
+  回廊の内側からスタートし、後方と両脇を壁で囲んで出口以外の抜け道をなくす)。通れる幅の回廊の内側からのスタートは、Smac Lattice を選んだときに
+  計画に失敗したため、回帰シナリオにできていない ([既知の問題](../scenarios/README.md))。通れない幅の回廊は `narrow_corridor_blocked` を参照。
   壁は `primitive` の box で作り、スタート地点の近くに壁の端を置かない (スタートが膨張領域に入ると `Starting point in lethal space` で計画できない)。
   ゴールは到達確認済みの座標 (`scenarios/data/`) から選ぶ。
 - **重いモデル**: Fuel のメッシュモデルは GPU なしだとシミュレーション速度を大きく下げる。壁・バリア類は `primitive` を使う。
@@ -79,7 +79,8 @@ AMCL の復帰処理の確認に使える。
 - **sequencer と `wait_trigger`**: `wait_trigger` を持つ waypoint で止まる場合、`auto_start: true` なら自動で再開する。
   手動で制御したいときは `auto_start: false` にして `sequencer_start` を使う。
   自動で再開すると IDLE はすぐ終わり、`~/activity` (定期の配信) に `trigger_wait` が出る前に抜ける。
-  `navigation_activity: { code: trigger_wait }` で判定するときは、次の waypoint の `hooks.<n>.before` に `delay` を入れて待ちを `~/activity` の配信周期より長くする。
+  `navigation_activity: { code: trigger_wait }` で判定するときは、次の waypoint の `hooks.<n>.before` に `delay` を入れて待ちを長くする。
+  走行中の活動 (`recovery`・`detour_rejected` など) は、`activity_min_duration_sec` 続いたときだけ `~/activity` に出るので、それより短いものは数えられない (止まっている活動はすぐに出る。[いまの活動](../../mg_waypoint_navigation/doc/architecture.md#いまの活動-activity))。
 - **動く障害物との接触判定**: `move_obstacle` で動かす障害物は `set_pose` で移動するので、物理的に押し返されず、停止中のロボットを通り抜ける。
   `min_scan_range` はこの通り抜けも検出してしまうので、歩行者には `obstacle_clearance` (ロボット自身の動きで、フットプリントが障害物へ近づいた場合だけを判定) を使う。
 - **前方 LiDAR**: シミュレーションでは前方 LiDAR は何も配信せず、データが出るのは `/scan_top_lidar` のみ。

@@ -44,6 +44,8 @@ find_package(tf2_geometry_msgs REQUIRED)
 find_package(behaviortree_cpp_v3 REQUIRED)
 find_package(nav2_behavior_tree REQUIRED)
 find_package(nav2_costmap_2d REQUIRED)
+find_package(localization_supervisor_msgs REQUIRED)
+find_package(mg_msgs REQUIRED)
 
 ################################################################################
 # Build
@@ -103,6 +105,8 @@ set(BT_PLUGIN_DEPENDENCIES
   "nav2_costmap_2d"
   "nav2_behavior_tree"
   "behaviortree_cpp_v3"
+  "localization_supervisor_msgs"
+  "mg_msgs"
   "tf2"
   "tf2_ros"
   "tf2_geometry_msgs"
@@ -117,18 +121,44 @@ set(BT_PLUGIN_LIBS
   mg_is_path_clear_condition_bt_node
   mg_is_path_blocked_condition_bt_node
   mg_commit_path_action_bt_node
+  mg_find_free_start_action_bt_node
+  mg_is_localization_healthy_condition_bt_node
+  mg_verify_localization_action_bt_node
 )
 add_library(mg_is_path_clear_condition_bt_node SHARED
   src/bt_plugins/is_path_clear_condition.cpp)
 add_library(mg_is_path_blocked_condition_bt_node SHARED
   src/bt_plugins/is_path_blocked_condition.cpp)
 add_library(mg_commit_path_action_bt_node SHARED
-  src/bt_plugins/commit_path_action.cpp)
+  src/bt_plugins/commit_path_action.cpp
+  src/bt_plugins/commit_path_reporter.cpp
+  src/bt_plugins/path_switch_hold.cpp)
+add_library(mg_find_free_start_action_bt_node SHARED
+  src/bt_plugins/find_free_start_action.cpp)
+add_library(mg_is_localization_healthy_condition_bt_node SHARED
+  src/bt_plugins/is_localization_healthy_condition.cpp)
+add_library(mg_verify_localization_action_bt_node SHARED
+  src/bt_plugins/verify_localization_action.cpp)
 foreach(bt_plugin ${BT_PLUGIN_LIBS})
   target_link_libraries(${bt_plugin} mg_bt_path_clearance)
   ament_target_dependencies(${bt_plugin} ${BT_PLUGIN_DEPENDENCIES})
   target_compile_definitions(${bt_plugin} PRIVATE BT_PLUGIN_EXPORT)
 endforeach()
+
+# global_costmap が読み込むコストマップのレイヤー (nav2_params.yaml の plugins)
+find_package(pluginlib REQUIRED)
+set(COSTMAP_PLUGIN_DEPENDENCIES
+  "rclcpp"
+  "nav2_costmap_2d"
+  "pluginlib"
+  "localization_supervisor_msgs"
+)
+add_library(mg_costmap_plugins SHARED
+  src/costmap_plugins/keepout_escape_plan.cpp
+  src/costmap_plugins/keepout_escape_trust.cpp
+  src/costmap_plugins/keepout_escape_layer.cpp)
+ament_target_dependencies(mg_costmap_plugins ${COSTMAP_PLUGIN_DEPENDENCIES})
+pluginlib_export_plugin_description_file(nav2_costmap_2d costmap_plugins.xml)
 
 ################################################################################
 # Install
@@ -137,7 +167,7 @@ install(DIRECTORY launch params rviz
   DESTINATION share/${PROJECT_NAME}
 )
 
-install(TARGETS mg_bt_path_clearance ${BT_PLUGIN_LIBS}
+install(TARGETS mg_bt_path_clearance ${BT_PLUGIN_LIBS} mg_costmap_plugins
   ARCHIVE DESTINATION lib
   LIBRARY DESTINATION lib
   RUNTIME DESTINATION bin
@@ -158,22 +188,8 @@ ament_python_install_package(${PROJECT_NAME})
 
 
 install(PROGRAMS
-  scripts/gnss_amcl_initializer/gnss_amcl_initializer_node.py
-  DESTINATION lib/${PROJECT_NAME}
-)
-
-install(PROGRAMS
   scripts/amcl_watchdog/amcl_watchdog_node.py
-  DESTINATION lib/${PROJECT_NAME}
-)
-
-install(PROGRAMS
-  scripts/amcl_gate_arbiter/amcl_gate_arbiter_node.py
-  DESTINATION lib/${PROJECT_NAME}
-)
-
-install(PROGRAMS
-  scripts/localization_supervisor/localization_supervisor_node.py
+  scripts/speed_limit_arbiter/speed_limit_arbiter_node.py
   DESTINATION lib/${PROJECT_NAME}
 )
 
@@ -198,6 +214,28 @@ if(BUILD_TESTING)
   ament_add_gtest(test_commit_path_action test/test_commit_path_action.cpp)
   target_link_libraries(test_commit_path_action mg_commit_path_action_bt_node)
   ament_target_dependencies(test_commit_path_action ${BT_PLUGIN_DEPENDENCIES})
+
+  ament_add_gtest(test_path_switch_hold test/test_path_switch_hold.cpp)
+  target_link_libraries(test_path_switch_hold mg_commit_path_action_bt_node)
+  ament_target_dependencies(test_path_switch_hold ${BT_PLUGIN_DEPENDENCIES})
+
+  ament_add_gtest(test_find_free_start_action test/test_find_free_start_action.cpp)
+  target_link_libraries(test_find_free_start_action mg_find_free_start_action_bt_node)
+  ament_target_dependencies(test_find_free_start_action ${BT_PLUGIN_DEPENDENCIES})
+
+  ament_add_gtest(test_is_localization_healthy_condition
+    test/test_is_localization_healthy_condition.cpp)
+  target_link_libraries(
+    test_is_localization_healthy_condition mg_is_localization_healthy_condition_bt_node)
+  ament_target_dependencies(test_is_localization_healthy_condition ${BT_PLUGIN_DEPENDENCIES})
+
+  ament_add_gtest(test_keepout_escape test/test_keepout_escape.cpp)
+  target_link_libraries(test_keepout_escape mg_costmap_plugins)
+  ament_target_dependencies(test_keepout_escape ${COSTMAP_PLUGIN_DEPENDENCIES})
+
+  ament_add_gtest(test_verify_localization_action test/test_verify_localization_action.cpp)
+  target_link_libraries(test_verify_localization_action mg_verify_localization_action_bt_node)
+  ament_target_dependencies(test_verify_localization_action ${BT_PLUGIN_DEPENDENCIES})
 endif()
 
 ################################################################################

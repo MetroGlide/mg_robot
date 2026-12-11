@@ -1,5 +1,6 @@
 import { normalizeType, parse } from "@foxglove/rosmsg";
-import type { GateArbiterState } from "../types";
+import { SERVICES } from "../ros/services";
+import type { GateState } from "../types";
 
 type MessageDefinition = ReturnType<typeof parse>[number];
 
@@ -88,16 +89,76 @@ export function parseNavigationMode(data: string): NavigationModeInfo | null {
 }
 
 /** 手動の Nav2 Goal で使う BT。default は BT を指定せず、Nav2 の既定の BT に任せる。 */
-export type GoalBtMode = "default" | "normal" | "queue_wait";
+export type GoalBtMode = "default" | "normal" | "queue_wait" | "keep_moving";
 
 export const GOAL_BT_OPTIONS: { value: GoalBtMode; label: string }[] = [
   { value: "default", label: "Nav2 default" },
   { value: "normal", label: "Normal" },
   { value: "queue_wait", label: "Queue wait" },
+  { value: "keep_moving", label: "Keep moving" },
 ];
 
 export function isGoalBtMode(value: string): value is GoalBtMode {
   return GOAL_BT_OPTIONS.some((option) => option.value === value);
+}
+
+/** シーケンスの走行モード (ウェイポイントの set_navigation_mode と同じ)。 */
+export type SequenceMode = "normal" | "queue_wait" | "keep_moving";
+
+export const SEQUENCE_MODE_OPTIONS: { value: SequenceMode; label: string }[] = [
+  { value: "normal", label: "Normal" },
+  { value: "queue_wait", label: "Queue wait" },
+  { value: "keep_moving", label: "Keep moving" },
+];
+
+export function isSequenceMode(value: string): value is SequenceMode {
+  return SEQUENCE_MODE_OPTIONS.some((option) => option.value === value);
+}
+
+export type SpeedLimitInput =
+  { ok: true; value: number } | { ok: false; error: string };
+
+/** 速度の上限の入力 [m/s] を数にする。0 は上限なし。空・負・数でないものは受け付けない。 */
+export function parseSpeedLimit(text: string): SpeedLimitInput {
+  const trimmed = text.trim();
+  const value = Number(trimmed);
+  if (trimmed === "" || !Number.isFinite(value) || value < 0) {
+    return { ok: false, error: "0 以上の数 [m/s] を入れてください (0 は上限なし)" };
+  }
+  return { ok: true, value };
+}
+
+/** AMCL の撒き直しの広さの初期値 (ウェイポイントの amcl_reseed の省略時と同じ) */
+export const DEFAULT_RESEED_STD_XY_M = 2.5;
+export const DEFAULT_RESEED_STD_YAW_RAD = 0.3;
+
+export interface ReseedRequest {
+  std_xy_m: number;
+  std_yaw_rad: number;
+  nomotion_updates: number;
+}
+
+export type ReseedInput =
+  | { ok: true; request: ReseedRequest }
+  | { ok: false; error: string };
+
+/** 撒き直しの広さの入力欄を、sequencer の ~/amcl_reseed の要求にする。どちらも正の数。 */
+export function parseReseedRequest(xyText: string, yawText: string): ReseedInput {
+  const xy = Number(xyText.trim());
+  const yaw = Number(yawText.trim());
+  if (xyText.trim() === "" || !Number.isFinite(xy) || xy <= 0) {
+    return { ok: false, error: "撒く広さ [m] は正の数を入れてください" };
+  }
+  if (yawText.trim() === "" || !Number.isFinite(yaw) || yaw <= 0) {
+    return { ok: false, error: "向きの広さ [rad] は正の数を入れてください" };
+  }
+  return { ok: true, request: { std_xy_m: xy, std_yaw_rad: yaw, nomotion_updates: 0 } };
+}
+
+/** 速度の上限 [m/s] の表示。0 以下は上限なし。 */
+export function formatSpeedLimit(limit: number | null): string {
+  if (limit === null) return "不明";
+  return limit > 0 ? `${limit.toFixed(2)} m/s` : "上限なし";
 }
 
 export interface ActionResult {
@@ -125,6 +186,32 @@ export function describeServiceResponse(response: unknown): ActionResult {
   return { ok: true, text: JSON.stringify(response) ?? "ok" };
 }
 
+/** 自己位置監視の ~/request_verify の応答を、結果の表示にする */
+export function describeVerifyResponse(response: unknown): ActionResult {
+  const { supported, accepted, id, message } = (response ?? {}) as Record<
+    string,
+    unknown
+  >;
+  const detail =
+    typeof message === "string" && message !== "" ? `: ${message}` : "";
+  if (supported === false) return { ok: false, text: `not supported${detail}` };
+  if (accepted !== true) return { ok: false, text: `not accepted${detail}` };
+  return { ok: true, text: `verify requested (id ${String(id)})${detail}` };
+}
+
+/**
+ * 自己位置の取り直しに使うサービス。GNSS による初期化ノード (AMCL 検証ゲートのない構成) があればそれを、
+ * なければ AMCL 検証ゲートの地図照合を使う。どちらも公開されていなければ null。
+ */
+export function relocalizeService(available: readonly string[]): string | null {
+  if (available.includes(SERVICES.GNSS_AMCL_REINIT))
+    return SERVICES.GNSS_AMCL_REINIT;
+  if (available.includes(SERVICES.LOCALIZATION_REQUEST_VERIFY)) {
+    return SERVICES.LOCALIZATION_REQUEST_VERIFY;
+  }
+  return null;
+}
+
 export type GateLabel = "ON" | "OFF" | "PENDING" | "UNKNOWN";
 
 export interface GateView {
@@ -133,7 +220,7 @@ export interface GateView {
 }
 
 /** AMCL のゲートの状態を、表示用のラベルと補足にする。 */
-export function describeAmclGate(state: GateArbiterState | null): GateView {
+export function describeAmclGate(state: GateState | null): GateView {
   if (state === null) return { label: "UNKNOWN", detail: "" };
   const holders = state.holders.join(", ");
   if (!state.applied) {

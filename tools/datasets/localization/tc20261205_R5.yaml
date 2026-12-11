@@ -1,0 +1,11 @@
+# 実機の走行の記録 (2026-12-05、map_for20261205 の Region1)。出発の 5 s 前から。真値なし (tc20261205_R1 と同じ使い方)。
+# R5 は単独測位が多く、通常の採否では GNSS をほとんど使えなかった。WP6 に着く前に止まった。
+name: tc20261205_R5
+description: 実機の記録 2026-12-05 の R5 (地図と合わない区間を出発〜WP3 に含む。単独測位が多い。真値なし)
+map:
+  localization_yaml: /root/ros2_data/map_for20261205/Region1_jikoichi.yaml
+  gnss_transform: /root/ros2_data/map_for20261205/gnss_transform.yaml
+eval:
+  bag: /root/ros2_data/rosbag/TC2026/20261205/record_all_20261205_064236
+  start_offset: 97.4
+  duration: 245.0

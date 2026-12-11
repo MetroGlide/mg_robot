@@ -33,9 +33,19 @@ make bag-summary BAG=/path/to/bag  # 指定 rosbag を解析
 | :--- | :--- |
 | OK 以外になった診断の一覧 (最後と最悪のレベル、WARN・ERROR・STALE だった秒数) | `/diagnostics_agg` があればそれ、無ければ `/diagnostics` |
 | レベルの変化 (時刻・診断・変化・メッセージ。古い順で 30 件まで) | 同上 |
-| イベント (`evt=...`) の数と、WARN 以上のイベントの一覧 | `/rosout` と `/events` (同じイベントは 1 回) |
+| イベント (`evt=...`) の数と、WARN 以上のイベントの一覧 | `/rosout` と `/events` (同じイベントは 1 回。ログ自身の打刻で見分ける) |
 
 集計は `tools/common/status_timeline.py` (ROS 不要)。イベントの書式は [doc/monitoring.md](../../doc/monitoring.md)。詳しく見るときは `make log-events BAG=<bag>` で時系列にできます。
+
+**走行の時間的な健全性** (`/tf`、`/rosout` が入っているとき)。内容があれば、端末と Markdown の末尾に「Navigation Timing」の節を出します。
+
+| 内容 | 見方 |
+| :--- | :--- |
+| TF の打刻の差 (odom→base を受け取った時点の、その打刻 − 最新の map→odom の打刻) | 正の回は、map で姿勢を引くノード (RPP など) が map→odom の到着を待つ。EKF の `transform_time_offset` が足りていれば負になる ([rpp_tuning.md](../../mg_navigation/doc/rpp_tuning.md#衝突確認と-tf)) |
+| Nav2 の主な警告の件数と 1 分あたりの件数 (制御・計画の周期の遅れ、制御の TF の例外、近くに経路の点がない、RPP の前方の衝突の予測、BT のサービスの時間切れ、BT の中断で結果を受け取れず、リカバリーの衝突の予測による中止) | 変更の前と後の記録で比べる |
+| シーケンサの状態 (`sequencer.activity_changed` の `to`) ごとの時間と回数 | 通常の走行以外 (自己位置による減速・停止、リカバリーなど) に、どれだけ時間を取られたか |
+
+フレーム名は `map`・`odom`・`base_footprint`。集計は `tools/common/nav_timing.py` (ROS 不要)。
 
 ## `plot_gnss_trajectory.py` (GNSS軌跡・精度可視化 & 地図/オドメトリ比較)
 
@@ -156,6 +166,10 @@ python3 tools/scripts/diff_bag_list.py /path/to/record_topics.txt
 # カメラ画像・デプス・IMU 含む全センサ版記録 (全センサ版。容量は大きい)
 ./tools/scripts/record.sh -m all
 
+# 全センサ版に RealSense の左右の赤外画像を足す (ステレオ評価版。決まった場所で数分だけ記録する。
+# カメラ側で赤外画像を出しておく: bringup の rs_enable_infra:=true。mg_drivers/doc/realsense.md)
+./tools/scripts/record.sh -m stereo
+
 # rosbag 再生
 ./tools/scripts/bag_play.sh /path/to/rosbag
 ```
@@ -165,7 +179,8 @@ python3 tools/scripts/diff_bag_list.py /path/to/record_topics.txt
 | ファイル | 使われ方 |
 | :--- | :--- |
 | `record_topics_slam.txt` | `-m slam` (軽量版) |
-| `record_topics_all.txt` | `-m all` (全センサ版) |
+| `record_topics_all.txt` | `-m all` (全センサ版)。停止・リカバリーの原因を後から確かめるナビの判定のトピック (ローカルコストマップ `costmap_raw`、採用した経路、`controller_server` の速度指令、`collision_monitor` の状態) も含む。ローカルコストマップは数十 KB/s で、全体の容量に比べて小さい |
+| `record_topics_stereo.txt` | `-m stereo` (ステレオ評価版)。`record_topics_all.txt` に足す分だけを書く |
 | `record_topics.txt` | モードの一覧が見つからないときのフォールバック。`diff_bag_list.py` の例にも使う |
 | `record_topics_sim.txt` | シミュレータ用の一覧。`record.sh` は自動では読まない (`-f` で指定する) |
 | `mg_utils/params/record_topics_monitoring.txt` | **状態監視とイベントのトピック**。どのモードにも自動で加わる (`-n` で外す)。`/diagnostics`、`/diagnostics_agg`、`/rosout`、`/events`、`/localization/status` など。数十 KB/s 以下。`mg_utils` の `record_bag.launch.py` も同じファイルを使う |

@@ -1,0 +1,18 @@
+# 事前地図のない区間を、単独測位程度の GNSS で通る (localization_mapless_section_gnss_single)。
+# ゆっくり変わる誤差 (例: 1 m・数十秒) と、北側の広間で向きの違うずれ (例: 1〜1.5 m) を足し、申告の精度を粗くする
+# (AMCL 検証ゲートの GNSS の候補の上限 gnss_max_std_m より大きく、出口の照合が GNSS に頼れない)。
+# anchor は mg_simulation/maps/warehouse/gnss_transform.yaml の地図の原点。
+faults:
+  - {type: gnss_noise, start: 0.0, end: 100000.0, sigma: 1.0, tau: 30.0}
+  - {type: gnss_accuracy, start: 0.0, end: 100000.0, std_m: 1.5}
+  - type: gnss_bias_field
+    start: 0.0
+    end: 100000.0
+    anchor: {latitude: -22.986687, longitude: -43.202501}
+    length_m: 5.0
+    points:
+      - [0.0, 0.0, 0.3, -0.3]
+      - [7.5, 5.5, 1.0, -1.0]
+      - [0.0, 5.5, -1.5, 0.5]
+      - [-6.5, 5.5, 0.5, 1.2]
+      - [-6.5, 1.8, 0.8, 0.5]

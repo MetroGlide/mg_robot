@@ -26,6 +26,10 @@ make scenario-test SCENARIO=nav_basic_goal GUI=1    # Gazebo の GUI を表示 (
 make scenario-test-all TIER=smoke                   # 変更のたびに実行する短い確認 (約 6 分)
 make scenario-test-all                              # 回帰テスト全件 (約 20 分)
 make scenario-test-all REPEAT=3 TIER=smoke          # 繰り返して安定性を見る
+make scenario-test-all TAGS=anomaly REPEAT=3 SHARDS=3  # 3 本に分けて並列に実行する (結果は 1 つのディレクトリ)
+make scenario-test-all TIER=smoke LOCALIZATION_PRESET=none  # 構成の一部 (ここではプリセット) を外したスタックで実行
+make scenario-test-all TAGS=localization LOCALIZATION_PROFILE=hypotheses  # 自己位置監視のプロファイルを重ねて実行
+make scenario-test-all TAGS=anomaly KNOWN=1 LOCALIZATION_CONFIG=legacy  # 比べる構成 (legacy / supervised) を選んで実行
 ```
 
 | ターゲット | 内容 |
@@ -79,7 +83,7 @@ make web-ui-dev                  # または make web-ui
 - **実機PCのアドレス**を入力すると、`ROBOT=` と同じくナビゲーションを実機PCで動かす (下の「開発PC + 実機PCでの実行」の準備が済んでいること)。attach とは併用できない。
 - **ライブ表示**をオンにすると、接続中の foxglove_bridge から運用ビューと同じ地図・ロボット・経路と地図ツールバー (センサ表示の切り替えを含む) だけを表示する (シミュレータと同じ PC の bridge に接続しているとき。状態や診断は Waypoint などのタブで確認)。
 - 同時に動くと干渉するため、実行中の二重起動、`gazebo-simulation`・`scenario-env`・`navigation`/`slam` の動作中の通常実行は拒否される。
-- 結果は `make` と同じ `${ROS2_DATA_PATH}/scenario_results/<日時>/` に保存され、`progress.json` がある実行が履歴に表示される。
+- 結果は `make` と同じ `${ROS2_DATA_PATH}/scenario_results/<日時>/` に保存され、`progress.json` がある実行が履歴に表示される。分けて並列に実行した結果 (`progress_<I>of<N>.json`) は、分け札ごとの進み具合を 1 つの実行にまとめて表示する (全ての分け札が終わったら終わり)。
 
 ## 開発PC + 実機PCでの実行
 
@@ -120,7 +124,7 @@ make scenario-test-all TIER=smoke ROBOT=<実機PCのIP>
 ```
 <日時>/
   junit.xml                    # スイート全体の JUnit
-  progress.json                # 実行中の進み具合 (Web UI が読む)
+  progress.json                # 実行中の進み具合 (Web UI が読む。SHARDS=N では progress_<I>of<N>.json を分け札ごとに書く)
   <シナリオ名>[_runN]/
     result.json                # チェックごとの結果、走行中のイベント (goal_reached など) と時刻
     launch.log                 # シミュレータ・Nav2・runner の全ログ

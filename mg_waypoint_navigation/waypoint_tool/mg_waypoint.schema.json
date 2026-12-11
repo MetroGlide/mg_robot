@@ -105,9 +105,19 @@
           "value": { "type": "set_navigation_mode", "mode": "queue_wait" }
         },
         {
+          "name": "keep_moving_mode",
+          "label": "ナビゲーションモード: keep_moving",
+          "value": { "type": "set_navigation_mode", "mode": "keep_moving" }
+        },
+        {
           "name": "normal_mode",
           "label": "ナビゲーションモード: normal",
           "value": { "type": "set_navigation_mode", "mode": "normal" }
+        },
+        {
+          "name": "speed_limit_off",
+          "label": "速度の上限を外す",
+          "value": { "type": "set_speed_limit", "speed_mps": 0.0 }
         }
       ],
       "variants": [
@@ -145,6 +155,15 @@
           "fields": []
         },
         {
+          "value": "amcl_reseed",
+          "label": "AMCL 撒き直し (区間の出口)",
+          "fields": [
+            { "name": "std_xy_m", "label": "撒く広さ [m]", "type": "float", "default": 2.5 },
+            { "name": "std_yaw_rad", "label": "撒く向きの広さ [rad]", "type": "float", "default": 0.3 },
+            { "name": "nomotion_updates", "label": "止まったままの更新の回数", "type": "integer", "default": 0 }
+          ]
+        },
+        {
           "value": "wait",
           "label": "待機",
           "fields": [
@@ -165,7 +184,19 @@
               "label": "モード",
               "type": "string",
               "default": "normal",
-              "enum_values": ["normal", "queue_wait"]
+              "enum_values": ["normal", "queue_wait", "keep_moving"]
+            }
+          ]
+        },
+        {
+          "value": "set_speed_limit",
+          "label": "速度の上限",
+          "fields": [
+            {
+              "name": "speed_mps",
+              "label": "上限 [m/s] (0 は上限なし)",
+              "type": "float",
+              "default": 0.0
             }
           ]
         }

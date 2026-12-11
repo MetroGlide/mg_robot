@@ -5,7 +5,7 @@ import json
 import os
 import threading
 import time
-from typing import Callable, List, Optional, Set
+from typing import Callable, List, Optional, Set, Tuple
 
 import rclpy.node
 from rclpy.qos import QoSDurabilityPolicy, QoSProfile, ReliabilityPolicy
@@ -14,6 +14,7 @@ from std_msgs.msg import String
 from mg_utils.event_log import EventLog
 from mg_waypoint_navigation.waypoint import (
     NAVIGATION_MODES,
+    ActionConfig,
     NavigationConfig,
     Waypoint,
     WaypointList,
@@ -25,6 +26,7 @@ from mg_waypoint_navigation.waypoint_sequencer.navigator import (
     WaypointNavigator,
 )
 from mg_waypoint_navigation.waypoint_sequencer.progress_monitor import ProgressStatus
+from mg_waypoint_navigation.waypoint_sequencer.speed_limit import SpeedLimitRequester
 from mg_waypoint_navigation.waypoint_sequencer.states import (
     ALLOWED_TRANSITIONS,
     CommandResult,
@@ -48,6 +50,9 @@ MANUAL_GOAL_STATES = frozenset({
     SequencerState.GOAL_REACHED,
     SequencerState.ERROR,
 })
+
+# 走行モードを手動で変えられるシーケンスの状態 (Nav2 のゴールがないときに限る)
+MODE_CHANGE_STATES = MANUAL_GOAL_STATES | {SequencerState.SUSPENDED}
 
 
 class CountdownTimer:
@@ -130,8 +135,11 @@ class WaypointSequencerFSM:
       ON_ARRIVING 中の pause はアクション完了を待ち、次ウェイポイントへ進む手前で SUSPENDED になる。
     """
 
-    def __init__(self, node: rclpy.node.Node):
+    def __init__(self, node: rclpy.node.Node,
+                 trigger_accepts_unstarted_idle: bool = True):
         self._node = node
+        # trigger() を、wait_trigger 待ちでない IDLE (未開始・停止後) でも受け付けるか
+        self._trigger_accepts_unstarted_idle = trigger_accepts_unstarted_idle
         self._events = EventLog(node.get_logger())
         self._navigator = WaypointNavigator(node)
         self._executor = ActionExecutor(node)
@@ -194,6 +202,15 @@ class WaypointSequencerFSM:
         return self._waiting_trigger
 
     @property
+    def trigger_acceptable(self) -> bool:
+        """いま trigger() を呼べば走行を始めるか (表示用)。
+
+        ~/status の配信が FSM の長い処理で止まらないよう、他の参照と同じくロックを取らない。
+        受け付けるかの最終の判定は trigger() がロックの中で行う。
+        """
+        return self._trigger_rejection() is None
+
+    @property
     def current_action(self) -> str:
         """実行中の到着後アクションの type。実行していなければ空文字。"""
         return self._executor.current_action
@@ -207,6 +224,11 @@ class WaypointSequencerFSM:
         """シーケンサが送った Nav2 ゴールが、結果が返るまでの間にあるか。"""
         return self._navigator.has_live_goal
 
+    @property
+    def driving_navigation_mode(self) -> str:
+        """直近に送ったゴール (ウェイポイント・手動) のナビゲーションモード。まだ送っていなければ空。"""
+        return self._navigator.navigation_mode
+
     def navigation_progress(self) -> Optional[ProgressStatus]:
         """Nav2 のゴールを走行中なら、位置が進んでいない時間とリカバリー回数。"""
         return self._navigator.progress_status()
@@ -214,6 +236,10 @@ class WaypointSequencerFSM:
     @property
     def map_loader(self):
         return self._executor.map_loader
+
+    def run_action_now(self, config: ActionConfig) -> Tuple[bool, str]:
+        """1 つのアクションを今すぐ実行する (Web UI などからの手動の実行。走行の状態は変えない)。"""
+        return self._executor.run_now(config)
 
     def _publish_navigation_mode(self) -> None:
         """次のゴールで使うナビゲーションモードと BT のファイル名を JSON で配信する。"""
@@ -272,8 +298,8 @@ class WaypointSequencerFSM:
         シーケンスが走行中でないとき (IDLE / GOAL_REACHED / ERROR) で、pause 中でないときだけ受け付ける。
         手動ゴールの実行中は start() を拒否し、stop() でキャンセルする。
 
-        normal / queue_wait は、set_navigation_mode アクションと同じく BT と global_costmap の
-        センサ障害物層を切り替える (queue_wait で無効、normal で有効)。default は BT も層も変えない。
+        normal / queue_wait / keep_moving は、set_navigation_mode アクションと同じく BT と global_costmap の
+        センサ障害物層を切り替える (queue_wait で無効、normal と keep_moving で有効)。default は BT も層も変えない。
         戻すのは normal で送るか Nav2 の再起動で、ゴールの終了時には戻さない。
         """
         with self._lock:
@@ -305,6 +331,43 @@ class WaypointSequencerFSM:
                 navigation_mode=navigation_mode,
             )
             return CommandResult(True, "OK")
+
+    def set_navigation_mode(self, mode: str) -> CommandResult:
+        """シーケンスの走行モードを変える (set_navigation_mode アクションと同じ。Web UI などの手動の操作用)。
+
+        Nav2 のゴールがないとき (IDLE / GOAL_REACHED / ERROR / SUSPENDED。手動ゴールの実行中を除く) だけ受け付け、
+        次のゴールから効く。走行中に変えると、走っているゴールの BT と global_costmap の層が食い違うため。
+        """
+        with self._lock:
+            rejection = self._mode_change_rejection(mode)
+        if rejection is not None:
+            return CommandResult(False, rejection)
+        # サービスの応答待ちの間も stop などを受けられるよう、ロックの外で呼ぶ
+        ok, message = self._executor.costmap_switcher.set_global_obstacle_layers(mode != "queue_wait")
+        if not ok:
+            return CommandResult(False, message)
+        with self._lock:
+            rejection = self._mode_change_rejection(mode)
+            if rejection is not None:
+                return CommandResult(False, rejection)
+            before, self._navigation_mode = self._navigation_mode, mode
+            self._publish_navigation_mode()
+        self._events.info("sequencer.navigation_mode_changed", mode=mode, before=before, source="service")
+        return CommandResult(True, f"navigation mode: {mode}")
+
+    def _mode_change_rejection(self, mode: str) -> Optional[str]:
+        """ロック保持中に呼ぶ。走行モードを変えられない理由。変えられるなら None。"""
+        if mode not in NAVIGATION_MODES:
+            return f"Unknown navigation mode {mode!r}; expected one of {NAVIGATION_MODES}"
+        if self._state not in MODE_CHANGE_STATES or self._manual_goal_active or self._navigator.has_live_goal:
+            return (f"Cannot change the navigation mode in state {self._state.value} while a goal is running; "
+                    "pause or stop first")
+        return None
+
+    @property
+    def speed_limiter(self) -> SpeedLimitRequester:
+        """ウェイポイントで指定する速度の上限 (set_speed_limit アクションと ~/set_speed_limit の共通の経路)。"""
+        return self._executor.speed_limiter
 
     def _manual_goal_rejection(self, navigation_mode: str) -> Optional[str]:
         """ロック保持中に呼ぶ。手動ゴールを受け付けられない理由。受け付けられるなら None。"""
@@ -344,6 +407,38 @@ class WaypointSequencerFSM:
                 return CommandResult(True, "OK")
 
             return CommandResult(False, f"Cannot start from state {self._state.value}")
+
+    def trigger(self, requester_id: str, countdown_ms: int) -> CommandResult:
+        """物理ボタンなどからの開始要求。IDLE のときだけ走行を始める。
+
+        start() と違い、GOAL_REACHED からは始めない (最初のウェイポイントから走り直さない)。
+        """
+        with self._lock:
+            reason = self._trigger_rejection()
+            if reason is not None:
+                self._events.info(
+                    'sequencer.trigger_rejected', requester=requester_id,
+                    reason=reason, state=self._state.value, index=self._current_index)
+                return CommandResult(False, reason)
+            self._events.info(
+                'sequencer.trigger_accepted', requester=requester_id,
+                waiting_trigger=self._waiting_trigger, index=self._current_index)
+            self._enter_on_starting(countdown_ms)
+            return CommandResult(True, "OK")
+
+    def _trigger_rejection(self) -> Optional[str]:
+        """trigger() を断る理由。受け付けるなら None。"""
+        if self._manual_goal_active:
+            return "manual_goal_active"
+        if self._state != SequencerState.IDLE:
+            return "not_idle"
+        if self._waypoints.get_size() == 0:
+            return "no_waypoints"
+        if self._pause_manager.is_active:
+            return "paused"
+        if not self._waiting_trigger and not self._trigger_accepts_unstarted_idle:
+            return "not_waiting_trigger"
+        return None
 
     def stop(self) -> CommandResult:
         with self._lock:

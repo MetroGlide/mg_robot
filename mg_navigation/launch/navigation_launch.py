@@ -123,8 +123,8 @@ def generate_launch_description():
         description='log level')
 
     declare_global_planner_cmd = DeclareLaunchArgument(
-        'global_planner', default_value='smac_lattice',
-        description='Global planner: params/planner_<name>.yaml (smac_lattice or navfn)')
+        'global_planner', default_value='navfn',
+        description='Global planner: params/planner_<name>.yaml (navfn or smac_lattice)')
 
     declare_planning_map_yaml_cmd = DeclareLaunchArgument(
         'planning_map',
@@ -344,5 +344,15 @@ def generate_launch_description():
     # Add the actions to launch all of the navigation nodes
     ld.add_action(load_nodes)
     ld.add_action(load_composable_nodes)
+
+    # 速度の上限の調停 (自己位置監視とウェイポイントの上限の小さい方を controller_server に出す)。
+    # controller_server を起動する経路では必ず起動する (起動しないと、要求元の上限が届かない)
+    ld.add_action(Node(
+        package='mg_navigation',
+        executable='speed_limit_arbiter_node.py',
+        name='speed_limit_arbiter',
+        parameters=[os.path.join(mg_navigation_dir, 'params', 'speed_limit_arbiter.yaml'),
+                    {'use_sim_time': use_sim_time}],
+        output='screen'))
 
     return ld

@@ -1,0 +1,27 @@
+# 計画用地図の障害物の縁から、止まらずに出られるかを確かめる waypoint (version 2.0、keepout_edge_escape*)。
+# 座標は actions_waypoints.yaml と同じ (sim の warehouse で到達を確認済み)。
+#   index 0: 停止点。着いたら、計画用地図を keepout_edge (x 2〜7 m、y -4〜-0.6 m を進入禁止にしたもの) に差し替える。
+#            index 0 は y = -0.54 m なので、着いたロボットの中心は、新しい地図の障害物の縁 (膨張の内接の帯) に入る。
+#            自己位置は跳んでいない (地図だけが替わる) ので、global_costmap の keepout_escape_layer が縁を下げる。
+#            差し替えの後、レイヤーが自己位置監視の次の状態で判断するまで待ってから、次のゴールへ向かう
+#            (ゴールの切り替えと同時に縁に入ると、判断の前にリカバリーの EscapeKeepout が先に働くため)。
+#   index 1: 縁から離れたゴール。
+version: "2.0"
+defaults:
+  reach_tolerance: 0.5
+  through_tolerance: 1.5
+  is_through_point: false
+waypoints:
+  - index: 0
+    pose:
+      position: {x: 4.449, y: -0.5386, z: 0.0}
+      orientation: {x: 0.0, y: 0.0, z: -0.0029, w: 1.0}
+    on_reached_actions:
+      - type: load_map
+        planning: /root/ros2_ws/install/mg_scenario_test/share/mg_scenario_test/scenarios/data/keepout_edge/planning.yaml
+      - type: wait
+        countdown_ms: 4000
+  - index: 1
+    pose:
+      position: {x: 9.977, y: 1.7435, z: 0.0}
+      orientation: {x: 0.0, y: 0.0, z: -0.4467, w: 0.8947}

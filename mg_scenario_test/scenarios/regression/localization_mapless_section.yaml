@@ -1,0 +1,69 @@
+version: "2.0"
+name: localization_mapless_section
+description: >
+  事前地図のない区間 (駐車場を想定) を、ウェイポイントの amcl_off〜amcl_on で AMCL を止め、速度を落としてホイールオドメトリと
+  GNSS で通り、地図のある側に戻る。測位用・計画用の地図は、warehouse の北側の広間 (y >= 3 m) を壁と棚ごと空きで塗った
+  もの (data/mapless_section)。区間の中には駐車車両 (片方は進路を塞ぐ) と、進路を横切る車を置き、事前の地図なしに
+  センシングだけで避ける。
+  確かめること: 区間の中で自己位置監視が AMCL を疑って止めたり補正したりしない (状態は NORMAL のまま)、出口の amcl_on で
+  照合が決着してから AMCL が戻る、区間の速度が上限に収まる、地図の障害物の縁からの脱出 (FindFreeStart) に入らない、
+  車に接触しない、最後まで走りきる。
+profile: mg01
+world: warehouse
+tags: [localization, mapless, mg_sequencer]
+timeout: 600
+
+record_topics: [/sim_scenario_test/entity_poses, /amcl_pose_origin, /odom/gps, /ekf_global_odom, /odom, /localization/status, /amcl_gate_arbiter/state, /speed_limit, /cmd_vel, /initialpose, /rosout]
+
+stack_args:
+  # 自己位置監視と AMCL 検証ゲートがある構成で確かめる (休止は自己位置監視の扱い。.env によらない)
+  localization_config: supervised
+  map_path: "pkg://mg_scenario_test/scenarios/data/mapless_section/localization.yaml"
+  planning_map_path: "pkg://mg_scenario_test/scenarios/data/mapless_section/planning.yaml"
+  waypoints_load_path: "pkg://mg_scenario_test/scenarios/data/mapless_section_waypoints.yaml"
+
+obstacles:
+  # 駐車車両 (普通車の大きさ)。parked_blocking は index 2→3 の進路を塞ぎ、北側の parked_side と並んで、南側へ迂回させる
+  parked_blocking:
+    model: { type: primitive, shape: box, size: { x: 4.4, y: 1.8, z: 1.5 }, static: true }
+  parked_side:
+    model: { type: primitive, shape: box, size: { x: 4.4, y: 1.8, z: 1.5 }, static: true }
+  # 進路を横切る車
+  crossing_car:
+    model: { type: primitive, shape: box, size: { x: 1.8, y: 4.4, z: 1.5 }, static: true }
+
+setup:
+  - respawn: { pose: { x: 0.0, y: 0.0, yaw: 0.0 }, settle_sec: 3.0 }
+  - spawn: { obstacle: parked_blocking, pose: { frame: map, x: 4.0, y: 5.6, z: 0.75 } }
+  - spawn: { obstacle: parked_side, pose: { frame: map, x: 2.0, y: 7.4, z: 0.75 } }
+  # 横切る車は待避位置に置き、横切るときに進路の南へ出す
+  - spawn: { obstacle: crossing_car, pose: { frame: map, x: -30.0, y: -30.0, z: 0.75 } }
+
+run:
+  mg_sequencer:
+    waypoints_file: "pkg://mg_scenario_test/scenarios/data/mapless_section_waypoints.yaml"
+    waypoint_timeout_sec: 200
+
+timeline:
+  # 迂回を終えて index 3 へ向かうころに、ロボットの数 m 先 (x = -4.5) を、車が南から北へ横切って去る
+  - name: car_crosses
+    when: { robot_near: { x: 0.5, y: 5.5, radius: 1.5, pose_source: sim } }
+    do:
+      - teleport: { entity: crossing_car, pose: { frame: map, x: -4.5, y: 0.8, z: 0.75 } }
+      - move_obstacle: { obstacle: crossing_car, to: { frame: map, x: -4.5, y: 11.0, z: 0.75 }, speed: 1.0 }
+      - despawn: { obstacle: crossing_car }
+
+monitors:
+  - localization_suspension: {}
+  # 区間 (index 2〜5 への走行) の速度が、ウェイポイントの上限 0.3 m/s に収まる (速度の平滑化の行き過ぎの余裕を足す)
+  - max_speed: { limit: 0.35, from_goal_started: 2, until_goal_reached: 5 }
+  - bt_node: { node: FindFreeStart, status: SUCCESS, expect: never }
+  - obstacle_clearance: { obstacles: [parked_blocking, parked_side, crossing_car], min_clearance: 0.0, pose_source: sim }
+  - localization_hold: {}
+  # 合否に使わない記録: 区間の中のずれ、見かけの食い込み
+  - pose_error: { deviation_m: 1.0 }
+  - map_overlap: { max_overlap_sec: 60.0 }
+
+expect:
+  - reached_all
+  - time_limit: { sec: 600 }

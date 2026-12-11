@@ -1,8 +1,8 @@
 # waypoint の到達時アクション (on_reached_actions) を全種類含む waypoint (version 2.0)。
 # 座標は through_waypoints.yaml と同じ (sim の warehouse で到達を確認済み)。すべて停止点。
-#   index 0: publish, service, wait
+#   index 0: publish, service, wait, set_speed_limit (0.3)
 #   index 1: load_map, wait_trigger (外部の ~/start を待つ)
-#   index 2: set_navigation_mode (queue_wait), wait
+#   index 2: set_navigation_mode (queue_wait), wait, set_speed_limit (0: 上限なし)
 #   index 3: set_navigation_mode (normal), amcl_reset
 version: "2.0"
 defaults:
@@ -27,6 +27,8 @@ waypoints:
         request: {data: true}
       - type: wait
         countdown_ms: 1000
+      - type: set_speed_limit
+        speed_mps: 0.3
   - index: 1
     pose:
       position: {x: 9.977, y: 1.7435, z: 0.0}
@@ -45,6 +47,8 @@ waypoints:
         mode: queue_wait
       - type: wait
         countdown_ms: 1000
+      - type: set_speed_limit
+        speed_mps: 0.0
   - index: 3
     pose:
       position: {x: 4.601, y: 5.847, z: 0.0}

@@ -300,6 +300,143 @@ class TestWaitTrigger:
 
 
 # ---------------------------------------------------------------------------
+# trigger (物理ボタンなどからの開始要求)
+# ---------------------------------------------------------------------------
+
+def _run_to_wait_trigger(env):
+    """wp1 の wait_trigger で IDLE に止まるところまで進める。"""
+    env.fsm.load_waypoints(_make_wl(
+        [],
+        [ActionConfig(type="wait_trigger")],
+        [],
+    ))
+    env.fsm.start(0)
+    env.fire_countdown()
+    env.fire_nav_success()
+    env.fire_nav_success()
+    env.fire_actions_done()
+    assert env.fsm.waiting_trigger is True
+
+
+class TestTrigger:
+    def test_accepted_while_waiting_trigger(self, env):
+        _run_to_wait_trigger(env)
+        assert env.fsm.trigger_acceptable is True
+        result = env.fsm.trigger("mmi", 1000)
+        assert result.success
+        assert env.fsm.state == SequencerState.ON_STARTING
+        assert env.fsm.trigger_acceptable is False
+        env.fire_countdown()
+        navigated_wp = env.nav.send_goal.call_args_list[-1][0][0]
+        assert navigated_wp.index == 2
+
+    def test_countdown_is_passed_to_the_timer(self, env):
+        _run_to_wait_trigger(env)
+        env.fsm.trigger("mmi", 60_000)
+        assert env.fsm.countdown_ms_remaining > 1000
+
+    def test_accepted_in_unstarted_idle_by_default(self, env):
+        env.fsm.load_waypoints(_make_wl([]))
+        assert env.fsm.trigger_acceptable is True
+        assert env.fsm.trigger("mmi", 0).success
+        assert env.fsm.state == SequencerState.ON_STARTING
+
+    def test_accepted_after_stop_and_resumes_from_the_index(self, env):
+        env.fsm.load_waypoints(_make_wl([], [], []))
+        env.fsm.start(0)
+        env.fire_countdown()
+        env.fire_nav_success()
+        env.fsm.stop()
+        assert env.fsm.state == SequencerState.IDLE
+        assert env.fsm.trigger("mmi", 0).success
+        env.fire_countdown()
+        navigated_wp = env.nav.send_goal.call_args_list[-1][0][0]
+        assert navigated_wp.index == 1
+
+    def test_unstarted_idle_rejected_when_disabled(self, env):
+        env.fsm._trigger_accepts_unstarted_idle = False
+        env.fsm.load_waypoints(_make_wl([]))
+        assert env.fsm.trigger_acceptable is False
+        result = env.fsm.trigger("mmi", 0)
+        assert not result.success
+        assert result.message == "not_waiting_trigger"
+        assert env.fsm.state == SequencerState.IDLE
+
+    def test_waiting_trigger_accepted_when_unstarted_idle_disabled(self, env):
+        env.fsm._trigger_accepts_unstarted_idle = False
+        _run_to_wait_trigger(env)
+        assert env.fsm.trigger_acceptable is True
+        assert env.fsm.trigger("mmi", 0).success
+
+    def test_rejected_without_waypoints(self, env):
+        assert env.fsm.trigger_acceptable is False
+        result = env.fsm.trigger("mmi", 0)
+        assert not result.success
+        assert result.message == "no_waypoints"
+
+    def test_rejected_in_goal_reached(self, env):
+        env.fsm.load_waypoints(_make_wl([]))
+        env.fsm.start(0)
+        env.fire_countdown()
+        env.fire_nav_success()
+        assert env.fsm.state == SequencerState.GOAL_REACHED
+        assert env.fsm.trigger_acceptable is False
+        result = env.fsm.trigger("mmi", 0)
+        assert not result.success
+        assert result.message == "not_idle"
+        assert env.fsm.state == SequencerState.GOAL_REACHED
+
+    @pytest.mark.parametrize("prepare", ["on_starting", "navigating", "on_arriving"])
+    def test_rejected_while_running(self, env, prepare):
+        env.fsm.load_waypoints(_make_wl([ActionConfig(type="wait")], []))
+        env.fsm.start(60_000)
+        if prepare in ("navigating", "on_arriving"):
+            env.fire_countdown()
+        if prepare == "on_arriving":
+            env.fire_nav_success()
+        state = env.fsm.state
+        assert env.fsm.trigger_acceptable is False
+        result = env.fsm.trigger("mmi", 0)
+        assert not result.success
+        assert env.fsm.state == state
+
+    def test_rejected_while_suspended(self, env):
+        env.fsm.load_waypoints(_make_wl([]))
+        env.fsm.start(0)
+        env.fire_countdown()
+        env.fsm.pause_request("p1", True)
+        assert env.fsm.state == SequencerState.SUSPENDED
+        assert not env.fsm.trigger("mmi", 0).success
+        assert env.fsm.state == SequencerState.SUSPENDED
+
+    def test_rejected_in_error(self, env):
+        env.fsm.load_waypoints(_make_wl([]))
+        env.fsm.start(0)
+        env.fire_countdown()
+        env.fire_nav_failed()
+        assert env.fsm.state == SequencerState.ERROR
+        assert not env.fsm.trigger("mmi", 0).success
+
+    def test_rejected_while_paused_in_idle(self, env):
+        _run_to_wait_trigger(env)
+        env.fsm.pause_request("p1", True)
+        assert env.fsm.trigger_acceptable is False
+        result = env.fsm.trigger("mmi", 0)
+        assert not result.success
+        assert result.message == "paused"
+        env.fsm.pause_request("p1", False)
+        assert env.fsm.trigger_acceptable is True
+
+    def test_rejected_while_a_manual_goal_runs(self, env):
+        env.fsm.load_waypoints(_make_wl([]))
+        env.fsm.navigate_to_pose(MagicMock(), "normal")
+        assert env.fsm.trigger_acceptable is False
+        result = env.fsm.trigger("mmi", 0)
+        assert not result.success
+        assert result.message == "manual_goal_active"
+
+
+# ---------------------------------------------------------------------------
 # stop
 # ---------------------------------------------------------------------------
 
@@ -566,7 +703,7 @@ class TestSetNextIndex:
 # ---------------------------------------------------------------------------
 
 class TestManualGoal:
-    @pytest.mark.parametrize("mode", ["normal", "queue_wait", "default"])
+    @pytest.mark.parametrize("mode", ["normal", "queue_wait", "keep_moving", "default"])
     def test_goal_is_sent_as_a_stop_point_with_the_mode(self, env, mode):
         pose = MagicMock()
         result = env.fsm.navigate_to_pose(pose, mode)
@@ -659,6 +796,7 @@ class TestManualGoal:
     @pytest.mark.parametrize("mode,layers_enabled", [
         ("normal", True),
         ("queue_wait", False),
+        ("keep_moving", True),
     ])
     def test_costmap_layers_follow_the_mode_before_the_goal_is_sent(
             self, env, mode, layers_enabled):
@@ -755,6 +893,59 @@ def _events(env):
 
 def _names(env):
     return [m.split(" ", 1)[0] for _, m in _events(env)]
+
+
+class TestSetNavigationMode:
+    """手動の走行モードの切り替え (~/set_navigation_mode)。途中から走り直すときの合わせ込みに使う。"""
+
+    def test_changes_the_mode_for_the_next_goal(self, env):
+        env.nav.has_live_goal = False
+        result = env.fsm.set_navigation_mode("keep_moving")
+        assert result.success
+        env.executor.costmap_switcher.set_global_obstacle_layers.assert_called_with(True)
+        env.fsm.load_waypoints(_make_wl([]))
+        env.fsm.start(0)
+        env.fire_countdown()
+        assert env.nav.send_goal.call_args.kwargs["navigation_mode"] == "keep_moving"
+        assert any("evt=sequencer.navigation_mode_changed mode=keep_moving" in m for _, m in _events(env))
+
+    def test_queue_wait_disables_the_global_obstacle_layers(self, env):
+        env.nav.has_live_goal = False
+        assert env.fsm.set_navigation_mode("queue_wait").success
+        env.executor.costmap_switcher.set_global_obstacle_layers.assert_called_with(False)
+
+    def test_unknown_mode_is_rejected(self, env):
+        env.nav.has_live_goal = False
+        assert not env.fsm.set_navigation_mode("default").success
+        env.executor.costmap_switcher.set_global_obstacle_layers.assert_not_called()
+
+    def test_rejected_while_driving(self, env):
+        env.fsm.load_waypoints(_make_wl([]))
+        env.fsm.start(0)
+        env.fire_countdown()
+        env.nav.has_live_goal = True
+        assert not env.fsm.set_navigation_mode("keep_moving").success
+        env.executor.costmap_switcher.set_global_obstacle_layers.assert_not_called()
+
+    def test_accepted_while_suspended_and_used_on_resume(self, env):
+        env.fsm.load_waypoints(_make_wl([]))
+        env.fsm.start(0)
+        env.fire_countdown()
+        env.fsm.pause_request("p1", True)
+        env.nav.has_live_goal = False
+        assert env.fsm.set_navigation_mode("keep_moving").success
+        env.fsm.pause_request("p1", False)
+        assert env.nav.send_goal.call_args.kwargs["navigation_mode"] == "keep_moving"
+
+    def test_layer_switch_failure_keeps_the_mode(self, env):
+        env.nav.has_live_goal = False
+        env.executor.costmap_switcher.set_global_obstacle_layers.return_value = (False, "no service")
+        result = env.fsm.set_navigation_mode("keep_moving")
+        assert not result.success and result.message == "no service"
+        env.fsm.load_waypoints(_make_wl([]))
+        env.fsm.start(0)
+        env.fire_countdown()
+        assert env.nav.send_goal.call_args.kwargs["navigation_mode"] == "normal"
 
 
 class TestEvents:

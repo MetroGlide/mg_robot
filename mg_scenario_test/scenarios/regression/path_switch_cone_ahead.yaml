@@ -1,0 +1,33 @@
+version: "2.0"
+name: path_switch_cone_ahead
+description: >
+  直線の進路の正面にコーンを 1 本置く。左右どちらで避けても長さがほぼ同じなので、定期の再計画のたびに
+  避ける側が入れ替わりやすい (経路の振れ)。CommitPath の切り替えの保留 (switch_hold_time) の確認用で、
+  到達とコーンへの接触だけを合否にし、経路の切り替えは記録 (record_topics の /navigation/committed_path と
+  bt_navigator のイベント evt=nav.path_switch_*) から数える。
+profile: mg01
+world: warehouse
+tags: [static_obstacle, path_switch, nav2_goals]
+
+record_topics: [/sim_scenario_test/entity_poses, /navigation/committed_path, /plan, /cmd_vel, /odom, /rosout]
+
+obstacles:
+  cone: { model: { type: fuel, uri: "OpenRobotics/models/Construction Cone" } }
+
+setup:
+  - respawn: { pose: { x: 0.0, y: 0.0, yaw: 0.0 }, settle_sec: 3.0 }
+  - spawn: { obstacle: cone, pose: { frame: world, x: 3.5, y: 0.0 } }
+
+run:
+  nav2_goals:
+    behavior_tree: "pkg://mg_waypoint_navigation/behavior_trees/mg_navigate_to_pose.xml"
+    goals:
+      - pose: { x: 8.0, y: 0.0, yaw: 0.0 }
+
+monitors:
+  - obstacle_clearance: { obstacles: [cone], min_clearance: 0.0, radius: 0.2 }
+  - collision_monitor_action: { action: STOP, expect: never }
+
+expect:
+  - reached_all
+  - time_limit: { sec: 120 }

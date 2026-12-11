@@ -152,7 +152,7 @@ C++ の gtest が 16 本 ([doc/development.md](./doc/development.md#テスト))�
 
 ## 依存
 
-`rclcpp`、`ublox_msgs`、`rosbag2_cpp`、GTSAM、GeographicLib、nanoflann、OpenMP、yaml-cpp、nlohmann-json、OpenCV (Docker の `runtime-base` と、単体の `Dockerfile` で入れる)。
+`rclcpp`、`ublox_msgs`、`rosbag2_cpp`、`diagnostic_updater`、GTSAM、GeographicLib、nanoflann、OpenMP、yaml-cpp、nlohmann-json、OpenCV (Docker の `runtime-base` と、単体の `Dockerfile` で入れる)。
 
 ## ドキュメント
 

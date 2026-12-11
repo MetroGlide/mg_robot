@@ -1,0 +1,40 @@
+version: "2.0"
+name: keep_moving_obstacle_appears
+description: >
+  keep_moving モードの BT で走行中に、進路の正面へ箱が出現して居座る (横は空いていて迂回できる)。
+  通常の BT は経路が塞がると再計画を止めて待ち、failure_tolerance を超えてからリカバリーで迂回する。
+  keep_moving は再計画を止めないので、リカバリーに入らずに迂回してゴールへ到達し、箱に接触しないことを確認する。
+  比較のために behavior_tree を mg_navigate_to_pose.xml に替えると、RecoveryFallback が動く。
+profile: mg01
+world: warehouse
+tags: [dynamic_obstacle, keep_moving, nav2_goals]
+
+obstacles:
+  box:
+    model: { type: primitive, shape: box, size: { x: 0.4, y: 1.0, z: 1.0 }, static: true }
+
+setup:
+  - respawn: { pose: { x: 0.0, y: 0.0, yaw: 0.0 }, settle_sec: 3.0 }
+  # 箱は待避位置に置き、出現時に teleport で正面へ出す
+  - spawn: { obstacle: box, pose: { frame: map, x: -30.0, y: -30.0, z: 0.5 } }
+
+run:
+  nav2_goals:
+    behavior_tree: "pkg://mg_waypoint_navigation/behavior_trees/mg_navigate_to_pose_keep_moving.xml"
+    goals:
+      - pose: { x: 6.0, y: 0.0, yaw: 0.0 }
+
+timeline:
+  - name: box_appears
+    when: { robot_travelled: { distance: 1.0 } }
+    do:
+      - teleport: { entity: box, pose: { frame: robot, x: 2.0, y: 0.0, z: 0.5 } }
+
+monitors:
+  - bt_node: { node: RecoveryFallback, status: RUNNING, expect: never }
+  - bt_node: { node: BackUp, status: RUNNING, expect: never }
+  - obstacle_clearance: { obstacles: [box], min_clearance: 0.0, require_within: 1.5, pose_source: sim }
+
+expect:
+  - reached_all
+  - time_limit: { sec: 120 }

@@ -1,0 +1,9 @@
+# 長く止まっている間に、GNSS (単独測位) の位置だけが大きく移る (建物の近くのマルチパスなど。実機の記録で、止まったまま
+# 12 m 移った)。止まっている間は AMCL が更新されないので、移った GNSS が EKF に入ると、止まったまま推定が引っぱられる。
+#   trigger stopped_jump: GNSS の位置を東へ 8 m ずらす (申告の精度は基準のまま)
+# 同じ種類の故障は定義の順で最初のものだけが作用するので、trigger の故障を常時の故障より先に書く (gnss_bias は基準の
+# gnss_noise とは別の種類なので足し合わさる)。
+faults:
+  - {type: gnss_bias, trigger: stopped_jump, bias: {x: 8.0, y: 0.0}}
+  - {type: gnss_noise, start: 0.0, end: 100000.0, sigma: 0.3, tau: 30.0}
+  - {type: gnss_accuracy, start: 0.0, end: 100000.0, std_m: 0.5}

@@ -182,6 +182,24 @@ export interface CompressedImage {
   data: number[] | Uint8Array
 }
 
+/** ウェイポイント 1 点 (mg_msgs/WaypointInfo) */
+export interface WaypointInfo {
+  index: number
+  /** 到達判定には使われていない (停止点の到達半径は Nav2 の共通設定) */
+  reach_tolerance: number
+  is_through_point: boolean
+  /** 通過点で、Nav2 の完了を待たずに次へ進む半径 [m] */
+  through_tolerance: number
+  /** 到着後アクションの type の並び */
+  on_reached_action_types: string[]
+}
+
+/** 読み込んだウェイポイントの一覧 (mg_msgs/WaypointList)。位置は使わないので型に書かない */
+export interface WaypointListMsg {
+  loaded_time: { sec: number; nanosec: number }
+  waypoints: WaypointInfo[]
+}
+
 export interface SequencerStatus {
   stamp: { sec: number; nanosec: number }
   state: string
@@ -191,10 +209,14 @@ export interface SequencerStatus {
   is_paused: boolean
   pause_requesters: string[]
   distance_remaining: number
+  /** シーケンスの走行距離 [m]。リセットするまでの積算 */
+  distance_traveled: number
   /** ON_ARRIVING 中に実行しているアクションの type。実行していなければ空 */
   current_action: string
   /** wait_trigger で IDLE に止まっているか */
   waiting_trigger: boolean
+  /** いま ~/trigger (MMI のボタンなど) で走行を始められるか */
+  trigger_acceptable: boolean
 }
 
 /** Waypoint 走行の「いまの活動」の要約 (mg_msgs/NavigationActivity)。判定はロボット側で行う */
@@ -204,21 +226,31 @@ export interface NavigationActivity {
   /** 固定の短い説明。変わる数値は下のフィールドで渡される */
   text: string
   detail: string
-  emphasis: number
   elapsed_sec: number
   /** 該当しなければ -1 */
   index: number
   total: number
   /** 走行中は残り距離 [m]、出発待ちは残り秒数。該当しなければ -1 */
   remaining: number
+  /** 走行中のゴールのナビゲーションモード (normal / queue_wait / keep_moving / default)。シーケンサのゴールを走行していなければ空 */
+  navigation_mode: string
+  /** 状態ランプの意味: 人がどうすればよいか・動いているか (ロボット側の activity_lamps.yaml で決まる) */
+  lamp_response: string
+  lamp_motion: string
 }
 
-/** NavigationActivity.emphasis。値は mg_msgs/msg/NavigationActivity.msg に合わせる */
-export const ACTIVITY_EMPHASIS = {
-  NORMAL: 0,
-  NOTICE: 1,
-  ALERT: 2,
-} as const
+/** 活動の code 1 つの状態ランプの意味 (mg_msgs/ActivityLamp) */
+export interface ActivityLamp {
+  code: string
+  response: string
+  motion: string
+  description: string
+}
+
+/** 活動の code ごとの状態ランプの意味の全体 (mg_msgs/ActivityLampTable。~/activity_lamps) */
+export interface ActivityLampTable {
+  lamps: ActivityLamp[]
+}
 
 /** NavigationActivity.code。値は mg_msgs/msg/NavigationActivity.msg に合わせる */
 export const ACTIVITY_CODE = {
@@ -231,29 +263,83 @@ export const ACTIVITY_CODE = {
   OBSTACLE_STOP: 'obstacle_stop',
   SENSOR_TIMEOUT_STOP: 'sensor_timeout_stop',
   RECOVERY: 'recovery',
+  PATH_BLOCKED_WAIT: 'path_blocked_wait',
+  DETOUR_REJECTED: 'detour_rejected',
   NO_PROGRESS: 'no_progress',
   ACTION: 'action',
   TRIGGER_WAIT: 'trigger_wait',
+  READY_TO_START: 'ready_to_start',
   PAUSED: 'paused',
+  LOCALIZATION_HOLD: 'localization_hold',
+  WATCHDOG_PAUSE: 'watchdog_pause',
+  LOCALIZATION_RECOVERING_DRIVE: 'localization_recovering_drive',
+  LOCALIZATION_SLOWDOWN: 'localization_slowdown',
+  LOCALIZATION_SUSPECT_DRIVE: 'localization_suspect_drive',
+  NO_LIDAR_DRIVE: 'no_lidar_drive',
+  LOCALIZATION_UNKNOWN: 'localization_unknown',
   GOAL_REACHED: 'goal_reached',
   ERROR: 'error',
 } as const
 
-/** amcl_gate_arbiter の状態 (mg_msgs/GateArbiterState) */
-export interface GateArbiterState {
+/** amcl_gate_arbiter の状態 (localization_supervisor_msgs/GateState) */
+export interface GateState {
   desired: boolean
   applied: boolean
   holders: string[]
 }
 
-/** localization_supervisor が配信する自己位置推定の状態 (mg_msgs/LocalizationStatus) */
-export interface LocalizationStatus {
-  state: number
-  amcl_attached: boolean
-  last_event: string
+/** 判定のインスタンスの 1 周期分の結果 (localization_supervisor_msgs/LocalizationCheck) */
+export interface LocalizationCheck {
+  name: string
+  detector: string
+  sources: string[]
+  /** LOCALIZATION_CHECK_STATUS の値 */
+  status: number
+  score: number
+  accumulated: number
+  values: DiagnosticKeyValue[]
 }
 
-/** LocalizationStatus.state の名前。値は mg_msgs/msg/LocalizationStatus.msg に合わせる */
+/** LocalizationCheck.status の値。localization_supervisor_msgs/msg/LocalizationCheck.msg に合わせる */
+export const LOCALIZATION_CHECK_STATUS = {
+  NORMAL: 0,
+  ANOMALY: 1,
+  UNKNOWN: 2,
+} as const
+
+/** localization_supervisor が配信する自己位置推定の状態 (localization_supervisor_msgs/LocalizationStatus) */
+export interface LocalizationStatus {
+  state: number
+  blame: string
+  contaminated: string[]
+  isolated_sources: string[]
+  hold_requested: boolean
+  fusion_level: number
+  trusted: boolean
+  in_grace: boolean
+  footprint_in_lethal: boolean
+  lethal_depth_m: number
+  /** 自己位置状況 (AMCL 検証ゲートと走行制約の設定があるとき。なければ空) */
+  situation: string
+  /** 危険度: 0 使わない (正常)、1 軽い、2 中、3 重い */
+  degree: number
+  /** 誤差見込み [m] と余裕距離 [m]。分からなければ -1 */
+  possible_error_m: number
+  clearance_m: number
+  /** 速度の上限 [m/s]。0 は上限なし */
+  speed_limit: number
+  /** センサ構成 (空は全部。例: no_lidar) */
+  sensor_set: string
+  /** 推定器 (AMCL) を外から止めている要求元 (例: waypoint)。空なら止めていない */
+  suspended_by: string[]
+  verify_id: number
+  verify_result: string
+  profile: string
+  last_event: string
+  checks: LocalizationCheck[]
+}
+
+/** LocalizationStatus.state の名前。値は localization_supervisor_msgs/msg/LocalizationStatus.msg に合わせる */
 export const LOCALIZATION_STATE_NAME: Record<number, string> = {
   0: 'NORMAL',
   1: 'SUSPECT',
@@ -333,6 +419,10 @@ export const GOAL_STATUS_COLOR: Record<number, string> = {
 }
 
 export interface Float32Msg {
+  data: number
+}
+
+export interface Float64Msg {
   data: number
 }
 

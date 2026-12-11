@@ -14,6 +14,7 @@
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/nav_sat_fix.hpp>
 #include <std_msgs/msg/bool.hpp>
+#include <std_msgs/msg/float64.hpp>
 #include <std_srvs/srv/set_bool.hpp>
 #include <tf2/exceptions.h>
 #include <tf2_ros/buffer.h>
@@ -56,6 +57,17 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
     declare_parameter("heading_min_distance", 0.6);
     declare_parameter("heading_smoothing_alpha", 0.6);
     declare_parameter("min_publish_distance", 1.0);
+    // 動いた量を測るもの: odom (車体のオドメトリ。止まっている間は出さない) / gnss (GNSS の移動)
+    declare_parameter("publish_distance_source", "odom");
+    declare_parameter("odom_frame_id", "odom");
+    // 動いた量に使う TF (odom -> base) がこれより古いときは、オドメトリが分からないものとして扱う
+    declare_parameter("odom_max_age_sec", 1.0);
+    // GNSS の移動量とオドメトリの移動量の差の許容 (motion_tolerance_m + motion_tolerance_ratio × 移動量)。
+    // motion_tolerance_m が負なら比べない
+    declare_parameter("motion_tolerance_m", 1.0);
+    declare_parameter("motion_tolerance_ratio", 0.2);
+    // 食い違った後、続けて合う測位がこの数だけ揃ったら、出すのを再開する
+    declare_parameter("motion_resume_consecutive", 3);
     declare_parameter("max_covariance_threshold", 49.0);
     // アンテナ位置 (車体座標系)。URDF の base_footprint -> gps_link の x, y と合わせる
     declare_parameter("lever_arm_compensation", true);
@@ -83,7 +95,20 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
     heading_source_ = get_parameter("heading_source").as_string();
     heading_min_dist_ = get_parameter("heading_min_distance").as_double();
     heading_alpha_ = get_parameter("heading_smoothing_alpha").as_double();
-    min_pub_dist_ = get_parameter("min_publish_distance").as_double();
+    gnss::PublishGateConfig gate_config;
+    gate_config.min_distance_m = get_parameter("min_publish_distance").as_double();
+    const std::string distance_source = get_parameter("publish_distance_source").as_string();
+    if (distance_source != "odom" && distance_source != "gnss") {
+      throw std::invalid_argument("publish_distance_source は odom か gnss: " + distance_source);
+    }
+    gate_config.use_odometry = distance_source == "odom";
+    gate_config.motion_tolerance_m = get_parameter("motion_tolerance_m").as_double();
+    gate_config.motion_tolerance_ratio = get_parameter("motion_tolerance_ratio").as_double();
+    gate_config.resume_consecutive =
+        static_cast<int>(get_parameter("motion_resume_consecutive").as_int());
+    publish_gate_ = gnss::PublishGate(gate_config);
+    odom_frame_id_ = get_parameter("odom_frame_id").as_string();
+    odom_max_age_sec_ = get_parameter("odom_max_age_sec").as_double();
     quality_.max_covariance_threshold = get_parameter("max_covariance_threshold").as_double();
     lever_arm_compensation_ = get_parameter("lever_arm_compensation").as_bool();
     lever_x_ = get_parameter("lever_arm_x").as_double();
@@ -97,6 +122,20 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
     quality_.single_floor_m = get_parameter("single_floor_m").as_double();
     quality_.single_scale = get_parameter("single_scale").as_double();
     quality_.accept_single = get_parameter("accept_single").as_bool();
+    // GNSS を主に使う間 (~/set_gnss_primary) の単独測位の係数と採否の上限
+    gnss::GnssPrimaryConfig primary;
+    primary.single_scale = declare_parameter("gnss_primary.single_scale", quality_.single_scale);
+    primary.max_covariance_threshold =
+        declare_parameter("gnss_primary.max_covariance_threshold", quality_.max_covariance_threshold);
+    primary_quality_ = gnss::WithGnssPrimary(quality_, primary);
+    // GNSS を主に使う状態がこの秒数を超えて続いたら、診断を WARN にする (戻し忘れに気づくため)。0 以下なら見ない
+    gnss_primary_warn_sec_ = declare_parameter("gnss_primary.warn_after_sec", 600.0);
+
+    // 位置の分散にかける倍率を、外 (自己位置監視) から受け取る。トピックが空なら受け取らない
+    const std::string variance_scale_topic = declare_parameter("variance_scale_topic", std::string(""));
+    variance_scale_ = gnss::VarianceScale(
+        declare_parameter("variance_scale_timeout_sec", 10.0),
+        declare_parameter("variance_scale_max", 100.0));
 
     // GNSS を地図に使えているか (使えない理由つき) を、診断とイベントで知らせる。
     // 変換ファイルが読めずにノードが動かない場合も、診断に出す
@@ -134,6 +173,9 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
     state_qos.transient_local();
     publish_state_pub_ = create_publisher<std_msgs::msg::Bool>("~/publish_state", state_qos);
     publish_publish_state();
+    // GNSS を主に使う状態の現在値 (同じく起動時と切り替えたときだけ配信する)
+    gnss_primary_state_pub_ = create_publisher<std_msgs::msg::Bool>("~/gnss_primary_state", state_qos);
+    publish_gnss_primary_state();
 
     // /odom/gps の配信の有効・無効 (ウェイポイントの gps_on / gps_off から使う)
     publish_service_ = create_service<std_srvs::srv::SetBool>(
@@ -146,6 +188,23 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
           response->message = publish_enabled_ ? "publishing /odom/gps" : "stopped /odom/gps";
           RCLCPP_INFO(get_logger(), "%s", response->message.c_str());
         });
+
+    // GNSS を主に使う状態の切り替え (ウェイポイントの区間の入口と出口、自己位置監視の戻し忘れの防止から使う)
+    gnss_primary_service_ = create_service<std_srvs::srv::SetBool>(
+        "~/set_gnss_primary",
+        [this](const std::shared_ptr<std_srvs::srv::SetBool::Request> request,
+               std::shared_ptr<std_srvs::srv::SetBool::Response> response) {
+          set_gnss_primary(request->data);
+          response->success = true;
+          response->message = gnss_primary_ ? "GNSS primary" : "GNSS normal";
+        });
+
+    if (!variance_scale_topic.empty()) {
+      variance_scale_sub_ = create_subscription<std_msgs::msg::Float64>(
+          variance_scale_topic, 10, [this](const std_msgs::msg::Float64::SharedPtr msg) {
+            variance_scale_.Update(msg->data, now().seconds());
+          });
+    }
 
     rclcpp::QoS map_qos(rclcpp::KeepLast(1));
     map_qos.reliable();
@@ -182,7 +241,11 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
   std::string heading_source_;
   double heading_min_dist_;
   double heading_alpha_;
-  double min_pub_dist_;
+  gnss::PublishGate publish_gate_{gnss::PublishGateConfig{}};
+  std::string odom_frame_id_;
+  double odom_max_age_sec_{1.0};
+  // GNSS の移動がオドメトリと食い違って、出すのを止めているか (イベントを変わったときだけ出す)
+  bool motion_rejecting_{false};
   gnss::PositionQualityConfig quality_;
   bool lever_arm_compensation_;
   double lever_x_;
@@ -202,10 +265,32 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
   std::optional<double> last_map_x_;
   std::optional<double> last_map_y_;
   std::optional<double> last_heading_;
-  std::optional<double> last_pub_x_;
-  std::optional<double> last_pub_y_;
 
   bool publish_enabled_{true};
+
+  // GNSS を主に使う状態 (単独測位を緩めた設定で採り、外からの分散の倍率をかけない)
+  bool gnss_primary_{false};
+  gnss::PositionQualityConfig primary_quality_;
+  double gnss_primary_warn_sec_{600.0};
+  std::optional<rclcpp::Time> gnss_primary_since_;
+
+  const gnss::PositionQualityConfig& active_quality() const {
+    return gnss_primary_ ? primary_quality_ : quality_;
+  }
+
+  // 変わったときだけ、イベント (evt=gnss.primary_changed) を出す
+  void set_gnss_primary(bool enabled) {
+    if (enabled == gnss_primary_) {
+      return;
+    }
+    gnss_primary_ = enabled;
+    gnss_primary_since_ = enabled ? std::optional<rclcpp::Time>(now()) : std::nullopt;
+    publish_gnss_primary_state();
+    RCLCPP_INFO(get_logger(), "evt=gnss.primary_changed enabled=%s", enabled ? "true" : "false");
+  }
+
+  // 位置の分散にかける倍率 (外から受け取る)
+  gnss::VarianceScale variance_scale_{10.0, 100.0};
 
   // GNSS の採用の状態
   double adoption_timeout_sec_{5.0};
@@ -256,14 +341,24 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
     }
     stat.add("publish_enabled", publish_enabled_);
     stat.add("last_reject_reason", last_reject_reason_);
+    stat.add("variance_scale", variance_scale_.Current(now().seconds()));
+    stat.add("gnss_primary", gnss_primary_);
+    if (gnss_primary_since_.has_value() && gnss_primary_warn_sec_ > 0.0 &&
+        (now() - *gnss_primary_since_).seconds() > gnss_primary_warn_sec_ &&
+        stat.level < DiagnosticStatus::WARN) {
+      stat.summary(DiagnosticStatus::WARN, "GNSS primary for a long time (not restored?)");
+    }
   }
 
   std::unique_ptr<tf2_ros::Buffer> tf_buffer_;
   std::shared_ptr<tf2_ros::TransformListener> tf_listener_;
   rclcpp::Service<std_srvs::srv::SetBool>::SharedPtr publish_service_;
+  rclcpp::Service<std_srvs::srv::SetBool>::SharedPtr gnss_primary_service_;
   rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr odom_pub_;
   rclcpp::Publisher<sensor_msgs::msg::NavSatFix>::SharedPtr anchor_pub_;
   rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr publish_state_pub_;
+  rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr gnss_primary_state_pub_;
+  rclcpp::Subscription<std_msgs::msg::Float64>::SharedPtr variance_scale_sub_;
   rclcpp::Subscription<ublox_msgs::msg::NavPVT>::SharedPtr navpvt_sub_;
   rclcpp::Subscription<sensor_msgs::msg::NavSatFix>::SharedPtr navsatfix_sub_;
 
@@ -295,6 +390,12 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
       RCLCPP_ERROR(get_logger(), "Failed to read transform file: %s", e.what());
       return false;
     }
+  }
+
+  void publish_gnss_primary_state() {
+    std_msgs::msg::Bool msg;
+    msg.data = gnss_primary_;
+    gnss_primary_state_pub_->publish(msg);
   }
 
   void publish_publish_state() {
@@ -363,6 +464,47 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
     }
   }
 
+  // 車体のオドメトリの位置 (odom -> base の TF)。TF が無い、または古いときは std::nullopt。
+  std::optional<gnss::Point2> lookup_odom_position() {
+    try {
+      const auto transform =
+          tf_buffer_->lookupTransform(odom_frame_id_, base_frame_id_, tf2::TimePointZero);
+      const double age = (now() - rclcpp::Time(transform.header.stamp)).seconds();
+      if (age > odom_max_age_sec_) {
+        return std::nullopt;
+      }
+      return gnss::Point2{transform.transform.translation.x, transform.transform.translation.y};
+    } catch (const tf2::TransformException&) {
+      return std::nullopt;
+    }
+  }
+
+  // この測位を /odom/gps に出してよいか。出さない測位の採用の扱いと、食い違いのイベントもここで決める。
+  bool pass_publish_gate(double map_x, double map_y) {
+    const auto verdict = publish_gate_.Check({map_x, map_y}, lookup_odom_position());
+    switch (verdict) {
+      case gnss::PublishVerdict::kNotMoved:
+        // 使える測位なので採用とする (止まっている間に診断を WARN にしない)
+        mark_adopted();
+        return false;
+      case gnss::PublishVerdict::kInconsistent:
+      case gnss::PublishVerdict::kResuming:
+        if (!motion_rejecting_) {
+          motion_rejecting_ = true;
+          RCLCPP_WARN(get_logger(), "evt=gnss.motion_rejected x=%.2f y=%.2f", map_x, map_y);
+        }
+        reject("GNSS motion disagrees with odometry");
+        return false;
+      case gnss::PublishVerdict::kPublish:
+        break;
+    }
+    if (motion_rejecting_) {
+      motion_rejecting_ = false;
+      RCLCPP_INFO(get_logger(), "evt=gnss.motion_resumed x=%.2f y=%.2f", map_x, map_y);
+    }
+    return true;
+  }
+
   rclcpp::Time measurement_stamp() {
     return now() - rclcpp::Duration::from_seconds(time_offset_sec_);
   }
@@ -375,7 +517,7 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
 
     const double hacc = static_cast<double>(msg->h_acc) / 1000.0;
     const auto variance = gnss::PositionVariance(
-        quality_, gnss::CarrierFromFlags(msg->flags), hacc);
+        active_quality(), gnss::CarrierFromFlags(msg->flags), hacc);
     if (!variance.has_value()) {
       reject("low quality (not RTK or accuracy too low)");
       return;
@@ -385,12 +527,8 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
     double lon = static_cast<double>(msg->lon) * 1e-7;
     auto [map_x, map_y] = convert_to_map(lat, lon);
 
-    if (last_pub_x_.has_value()) {
-      double pub_dist = std::hypot(map_x - *last_pub_x_, map_y - *last_pub_y_);
-      if (pub_dist < min_pub_dist_) {
-        mark_adopted();
-        return;
-      }
+    if (!pass_publish_gate(map_x, map_y)) {
+      return;
     }
 
     std::optional<double> heading;
@@ -414,8 +552,6 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
 
     mark_adopted();
     publish_odom(header, map_x, map_y, *heading, *variance);
-    last_pub_x_ = map_x;
-    last_pub_y_ = map_y;
   }
 
   void on_navsatfix(const sensor_msgs::msg::NavSatFix::SharedPtr msg) {
@@ -429,7 +565,7 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
                              ? gnss::CarrierSolution::kFixed
                              : gnss::CarrierSolution::kNone;
     const double h_acc = std::sqrt(msg->position_covariance[0]);
-    const auto variance = gnss::PositionVariance(quality_, carrier, h_acc);
+    const auto variance = gnss::PositionVariance(active_quality(), carrier, h_acc);
     if (!variance.has_value()) {
       reject("low quality (not RTK or accuracy too low)");
       return;
@@ -437,12 +573,8 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
 
     auto [map_x, map_y] = convert_to_map(msg->latitude, msg->longitude);
 
-    if (last_pub_x_.has_value()) {
-      double pub_dist = std::hypot(map_x - *last_pub_x_, map_y - *last_pub_y_);
-      if (pub_dist < min_pub_dist_) {
-        mark_adopted();
-        return;
-      }
+    if (!pass_publish_gate(map_x, map_y)) {
+      return;
     }
 
     auto heading = compute_heading(map_x, map_y);
@@ -455,8 +587,6 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
     header.stamp = rclcpp::Time(msg->header.stamp) - rclcpp::Duration::from_seconds(time_offset_sec_);
     mark_adopted();
     publish_odom(header, map_x, map_y, *heading, *variance);
-    last_pub_x_ = map_x;
-    last_pub_y_ = map_y;
   }
 
   // antenna_x, antenna_y はアンテナの map 座標。アンテナ位置の補正が有効で車体の向きが分かれば、
@@ -479,6 +609,9 @@ class SlamGnssNavBridgeNode : public rclcpp::Node {
         pos_var += gnss::LeverArmUncertaintyVariance(lever_x_, lever_y_);
       }
     }
+
+    pos_var = gnss::ApplyVarianceScale(
+        pos_var, gnss::EffectiveVarianceScale(gnss_primary_, variance_scale_.Current(now().seconds())));
 
     nav_msgs::msg::Odometry odom;
     odom.header.stamp = header.stamp;

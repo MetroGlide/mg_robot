@@ -1,0 +1,24 @@
+# 減速も短い停止もせずに走り続ける (supervision.yaml に重ね、robust_recovery の後に重ねる)。
+# 構成 supervised の既定 (mg_navigation/mg_navigation/localization_config.py)。
+#
+# 道路の横断など、減速や一時停止が望ましくない区間があるので、全区間で同じに、自己位置の都合では止めない・減速しない。
+# 自己位置状況・危険度の計算と、判定・照合・姿勢補正はそのまま行う (状態とイベントは今までどおり出る)。
+# AMCL 検証ゲートの停止 (補正の前・決まらないとき) は、プロファイルでは変えられないので、supervision.yaml の
+# gate.settings.hold_enabled で止める。LiDAR を失ったときのセンサ構成の速度の上限 (sensor_sets) は、センサ故障の扱いとして残す。
+#
+# 戻し方: LOCALIZATION_PROFILE=robust_recovery (減速と停止要求が戻る。AMCL 検証ゲートの停止は hold_enabled)
+conduct:
+  table:
+    uninitialized: {light: normal, medium: normal, heavy: normal}
+    suspect: {light: normal, medium: normal, heavy: normal}
+    undecided: {light: normal, medium: normal, heavy: normal}
+    unobserved: {light: normal, medium: normal, heavy: normal}
+    recovering: {light: normal, medium: normal, heavy: normal}
+
+state_machine:
+  # 除外してから戻すまで、走行を止める要求を出さない (走りながら復旧する)
+  request_hold: false
+
+recovery:
+  # 観測を増やす首振り (止まってその場で回る) をしない
+  observe: null

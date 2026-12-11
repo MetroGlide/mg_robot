@@ -4,7 +4,10 @@ from unittest.mock import MagicMock
 
 from action_msgs.msg import GoalStatus
 
-from mg_waypoint_navigation.waypoint_sequencer.activity import CollisionInput
+from mg_waypoint_navigation.waypoint_sequencer.activity import (
+    CollisionInput,
+    DetourInput,
+)
 from mg_waypoint_navigation.waypoint_sequencer.activity_sources import (
     ActivitySources,
     EXTERNAL_GOAL_HOLD_SEC,
@@ -16,12 +19,18 @@ NAV_STATUS_TOPIC = '/navigate_to_pose/_action/status'
 
 def make_sources(collision_topic='/collision_monitor_state',
                  bt_log_topic='/behavior_tree_log',
-                 nav_status_topic=NAV_STATUS_TOPIC):
+                 nav_status_topic=NAV_STATUS_TOPIC,
+                 path_check_topic='/navigation/path_candidate_check'):
     node = MagicMock()
     node.count_publishers.return_value = 1
     sources = ActivitySources(
-        node, MagicMock(), collision_topic, bt_log_topic, nav_status_topic)
+        node, MagicMock(), collision_topic, bt_log_topic, nav_status_topic,
+        path_check_topic)
     return sources, node
+
+
+def path_check(rejected, path_length=152.0, limit=45.0):
+    return SimpleNamespace(rejected=rejected, path_length=path_length, limit=limit)
 
 
 def nav_status(*statuses):
@@ -70,11 +79,34 @@ class TestRecoveryNodes:
         sources.on_bt_log(bt_log(('FollowPath', 'RUNNING'), ('Spin', 'RUNNING')))
         assert sources.recovery_nodes == {'Spin'}
 
-    def test_clear_recovery(self):
+    def test_clear_navigation_state(self):
         sources, _ = make_sources()
         sources.on_bt_log(bt_log(('Wait', 'RUNNING')))
-        sources.clear_recovery()
+        sources.clear_navigation_state()
         assert sources.recovery_nodes == frozenset()
+
+
+class TestRejectedDetour:
+    def test_none_until_first_message(self):
+        sources, _ = make_sources()
+        assert sources.rejected_detour is None
+
+    def test_rejected_keeps_lengths(self):
+        sources, _ = make_sources()
+        sources.on_path_candidate_check(path_check(True))
+        assert sources.rejected_detour == DetourInput(152.0, 45.0)
+
+    def test_accepted_candidate_clears_rejection(self):
+        sources, _ = make_sources()
+        sources.on_path_candidate_check(path_check(True))
+        sources.on_path_candidate_check(path_check(False))
+        assert sources.rejected_detour is None
+
+    def test_clear_navigation_state(self):
+        sources, _ = make_sources()
+        sources.on_path_candidate_check(path_check(True))
+        sources.clear_navigation_state()
+        assert sources.rejected_detour is None
 
 
 class TestExternalGoal:
@@ -148,8 +180,86 @@ class TestExternalGoal:
 class TestSubscriptions:
     def test_all_topics_subscribed(self):
         _, node = make_sources()
-        assert node.create_subscription.call_count == 3
+        assert node.create_subscription.call_count == 4
 
     def test_empty_topic_disables_input(self):
-        _, node = make_sources(collision_topic='', bt_log_topic='', nav_status_topic='')
+        _, node = make_sources(
+            collision_topic='', bt_log_topic='', nav_status_topic='', path_check_topic='')
         node.create_subscription.assert_not_called()
+
+
+def localization_sources(topic='/localization/status', timeout_sec=3.0):
+    node = MagicMock()
+    sources = ActivitySources(
+        node, MagicMock(), '', '', '', '', localization_status_topic=topic,
+        localization_timeout_sec=timeout_sec)
+    return sources, node
+
+
+def receive_status(sources, node, at_sec, **fields):
+    node.get_clock.return_value.now.return_value.nanoseconds = int(at_sec * 1e9)
+    msg = dict(state=0, situation='', speed_limit=0.0, sensor_set='', blame='', last_event='',
+               checks=[], possible_error_m=-1.0, clearance_m=-1.0)
+    msg.update(fields)
+    sources.on_localization_status(SimpleNamespace(**msg))
+
+
+class TestLocalizationStatus:
+    def test_not_expected_without_topic(self):
+        sources, node = localization_sources(topic='')
+        assert not sources.localization_expected
+        node.create_subscription.assert_not_called()
+
+    def test_unknown_until_first_message(self):
+        sources, _ = localization_sources()
+        assert sources.localization_expected
+        assert sources.localization(100.0) is None
+
+    def test_keeps_latest_while_fresh(self):
+        sources, node = localization_sources()
+        receive_status(sources, node, 100.0, state=1, speed_limit=0.4, situation='suspect')
+        loc = sources.localization(103.0)
+        assert (loc.state, loc.speed_limit, loc.situation) == (1, 0.4, 'suspect')
+
+    def test_stale_after_timeout(self):
+        sources, node = localization_sources()
+        receive_status(sources, node, 100.0)
+        assert sources.localization(103.1) is None
+
+    def test_keeps_cause_fields(self):
+        sources, node = localization_sources()
+        receive_status(
+            sources, node, 100.0, last_event='suspect: jump', possible_error_m=0.4,
+            clearance_m=0.3, checks=[
+                SimpleNamespace(name='amcl_gnss', status=1),
+                SimpleNamespace(name='scan_match', status=0),
+                SimpleNamespace(name='jump', status=1)])
+        loc = sources.localization(100.0)
+        assert loc.last_event == 'suspect: jump'
+        assert loc.anomalies == ('amcl_gnss', 'jump')
+        assert (loc.possible_error_m, loc.clearance_m) == (0.4, 0.3)
+
+
+class TestBtProgress:
+    def test_recovery_progress_and_path_blocked_from_bt_log(self):
+        sources, _ = make_sources()
+        assert sources.recovery_progress is None
+        sources.on_bt_log(bt_log(('HoldReplanWhileBlocked', 'SUCCESS')))
+        assert sources.path_blocked
+        sources.on_bt_log(bt_log(('RecoveryFallback', 'RUNNING'), ('Replan', 'RUNNING')))
+        assert not sources.path_blocked
+        assert (sources.recovery_progress.round, sources.recovery_progress.stage) == (1, 'Replan')
+
+    def test_clear_navigation_state(self):
+        sources, _ = make_sources()
+        sources.on_bt_log(bt_log(('RecoveryFallback', 'RUNNING')))
+        sources.clear_navigation_state()
+        assert sources.recovery_progress is None
+
+    def test_goal_change_restarts_round_count(self):
+        sources, _ = make_sources()
+        sources.set_goal(1)
+        sources.on_bt_log(bt_log(('RecoveryFallback', 'RUNNING'), ('RecoveryFallback', 'IDLE')))
+        sources.set_goal(2)
+        sources.on_bt_log(bt_log(('RecoveryFallback', 'RUNNING')))
+        assert sources.recovery_progress.round == 1

@@ -20,7 +20,7 @@ compose のサービス (`make slam`、`make navigation` など) は、ここの
 ## 起動引数
 
 引数の既定に環境変数 (`SIMULATION`、`USE_RVIZ`、`MAP_PATH`、`WAYPOINT_PATH`) を使うものがある ([doc/environment.md](../doc/environment.md))。
-`OPTS` で渡す: `make navigation OPTS="use_ekf:=false global_planner:=navfn"`。
+`OPTS` で渡す: `make navigation OPTS="use_ekf:=false global_planner:=smac_lattice"`。
 引数の一覧と説明は `ros2 launch mg_bringup <ファイル> -s` でも確認できる。ここには名前と意味だけを書く (既定値は launch が正)。
 
 ### bringup_common
@@ -45,16 +45,21 @@ compose のサービス (`make slam`、`make navigation` など) は、ここの
 | `waypoints_load_path` | ウェイポイントのファイル |
 | `rviz` | RViz2 を起動するか |
 | `record_bag` | rosbag を収録するか |
-| `global_planner` | グローバルプランナ (`smac_lattice` / `navfn`) |
+| `global_planner` | グローバルプランナ (`navfn` / `smac_lattice`) |
 | `use_ekf` | EKF を起動するか |
 | `ekf_params_file` | `mg_drivers/params` のファイル名または絶対パス |
 | `ekf_odom_topic` | EKF の出力トピック |
 | `use_navigation` | `false` で自己位置推定だけを起動する (rosbag の再生評価用) |
 | `use_gnss_amcl_initializer` | GNSS から AMCL の初期姿勢を与えるノード |
+| `localization_config` | 自己位置推定の構成 (`legacy` / `observe` / `supervised`。既定は環境変数 `LOCALIZATION_CONFIG`、なければ `supervised`)。監視・自己位置監視の並走・ AMCL 検証ゲート・プリセット・プロファイルの引数は、空なら構成の値 ([localization.md](../mg_navigation/doc/localization.md#自己位置推定の構成)) |
 | `localization_monitor` | 自己位置の監視ノード (`none` / `watchdog` / `supervisor`) |
-| `supervisor_params_file` | 監督ノードのパラメータ |
+| `localization_supervisor` | `true` で、監視が `watchdog` のまま、自己位置監視ノードを並行して通知だけで動かす |
+| `supervisor_config` | 自己位置監視の設定ファイル |
+| `localization_profile` | 自己位置監視の設定に重ねるプロファイル (空は基本設定。監視が `watchdog` のときは `notify_only`) |
+| `localization_test_profile` | `localization_profile` の後に重ねるプロファイル (シナリオ試験の故障の注入用。`localization_profile` は環境変数で比べる構成を選ぶのに残す) |
 | `nav2_params_file` | Nav2 のパラメータ |
 | `use_slam_gnss_bridge` | GNSS ブリッジ (`/odom/gps`) を起動するか |
+| `use_mmi` | MMI (操作盤) の物理スイッチで走行を始める `mmi_switch_node` を起動するか (実機のみ。[mg_drivers](../mg_drivers/README.md#mmi-の物理スイッチ-mmi_switch_nodepy)) |
 | `bridge_params_file` | GNSS ブリッジのパラメータ |
 | `gnss_transform_file` | GNSS を地図の座標に変換するファイル |
 

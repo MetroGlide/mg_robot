@@ -7,7 +7,7 @@
 
 1. **安全のための停止は、データの経路の中で行う。** `collision_monitor` の `stop_on_timeout` や、モータドライバの E-Stop が担う。診断やイベントは関与しない。
 2. **判定は、それを最もよく知るノードが 1 回だけ行う。** 各ノードは、自分が判定したことだけを診断として出す。他のノードの判定を出し直さない。
-3. **機能の状態のデータは、型付きのトピックで出す。** `LocalizationStatus`、`SequencerStatus`、`GateArbiterState`、`connected`、`emergency_stop`、`navpvt` など。制御と解析ツールは、こちらを使う。走行の「いまの活動」(`NavigationActivity`) は表示用の要約で、シーケンサが 1 か所で判定し、UI は表示するだけにする。制御の入力にはしない。
+3. **機能の状態のデータは、型付きのトピックで出す。** `LocalizationStatus`、`SequencerStatus`、`GateState`、`connected`、`emergency_stop`、`navpvt` など。制御と解析ツールは、こちらを使う。走行の「いまの活動」(`NavigationActivity`) は表示用の要約で、シーケンサが 1 か所で判定し、UI は表示するだけにする。制御の入力にはしない。
 4. **診断とイベントは観測のための出力で、ノード間の制御の入力にしない。** テストの合否判定、記録、表示に使うのはよい。回復の機能 (watchdog の一時停止と再起動、supervisor) は、診断を集約するノードが止まっても動き続ける。
 5. **UI は判定しない。** 色は診断のレベルと system_manager が返す `level` で決め、数値は型付きのトピックから取る。UI が自分で判定してよいのは、通信路が新しいかどうかだけ。
 6. **第三者のノードの診断は、判定し直さず、出し直さない。** Nav2、EKF、ublox などは、型付きの出力と診断を両方出している。判定の基準が合わないときは、まずそのノードのパラメータで調整する。調整できないときだけ、自作のノードが型付きの出力から判定し、元の診断は `Other` に回して、ここに記録する。
@@ -108,12 +108,13 @@ evt=<domain>.<event> key=value key="空白を含む値" ...
 
 | ドメイン | イベント名 |
 | :--- | :--- |
-| `sequencer` | `state_changed`、`run_started`、`run_finished`、`paused`、`resumed`、`waypoint_reached`、`manual_goal_finished` |
+| `sequencer` | `state_changed`、`run_started`、`run_finished`、`paused`、`resumed`、`waypoint_reached`、`manual_goal_finished`、`trigger_accepted`、`trigger_rejected`、`activity_changed` (「いまの活動」の code の変化と、リカバリーの段階の変化。Web UI の活動の履歴の源。[mg_waypoint_navigation/doc/architecture.md](../mg_waypoint_navigation/doc/architecture.md#いまの活動-activity)) |
+| `mmi` | `switch_pressed`、`switch_ignored` (ポートを開いた直後なので捨てた)、`trigger_result`、`trigger_failed` (サービスに届かない)、`stop_result`、`stop_failed` (停止のサービスに届かない) |
 | `action` | `started`、`succeeded`、`failed` |
-| `nav` | `goal_sent`、`goal_result` |
+| `nav` | `goal_sent`、`goal_result`、`path_switch_held`、`path_switch_resolved` (定期の再計画で、別のルートへの切り替えを保留した・保留が終わった。[mg_navigation/doc/bt_plugins.md](../mg_navigation/doc/bt_plugins.md#commitpath))、`keepout_escape` (計画用地図の障害物の縁に入った時点の判定と、縁の帯を下げ始めた・やめた。[mg_navigation/doc/costmap_and_collision.md](../mg_navigation/doc/costmap_and_collision.md#計画用地図の障害物の縁からの脱出-keepout_escape_layer)) |
 | `driver` | `connected`、`disconnected`、`reconnect_attempt`、`estop_changed` |
 | `watchdog` | `stale`、`recovered`、`restart_requested`、`restart_failed`、`pause_changed` |
-| `localization` | `state_changed`、`reinit_requested`、`reinit_result` |
+| `localization` | `state_changed`、`check_changed`、`residual_changed`、`recovery_candidate`、`reinit_requested`、`reinit_skipped`、`reinit_result`、`external_reinit`、`map_changed`、`lethal`、`profile_changed` |
 | `gnss` | `fix_changed` (測位の種類の変化。`from`、`to`、`h_acc_m`) |
 | `gate` | `changed` |
 | `health` | `level_changed` (診断のレベルの変化。中継ノードだけが出す) |

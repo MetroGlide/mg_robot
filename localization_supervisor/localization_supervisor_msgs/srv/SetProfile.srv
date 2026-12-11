@@ -1,0 +1,7 @@
+# 自己位置監視のプロファイルを切り替える (localization_supervisor_node の ~/set_profile)
+
+# プロファイルの名前。空は基本設定
+string profile
+---
+bool success
+string message

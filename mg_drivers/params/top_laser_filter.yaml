@@ -9,7 +9,7 @@ top_laser_filter:
       type: laser_filters/LaserScanRangeFilter
       params:
         use_message_range_limits: false
-        lower_threshold: 0.25
+        lower_threshold: 0.35
         upper_threshold: 30.0
 
     # 自車の点 (支柱・ケーブルなど) を落とす。base_footprint 基準で、nav2_params.yaml の footprint
@@ -27,3 +27,16 @@ top_laser_filter:
         min_z: -0.5
         max_z: 2.0
         invert: false
+
+    # 機体の左にある物 (LiDAR の面の高さ) が作る死角の扇形を落とす。扇形の中は物そのものと、
+    # 物の縁で手前と奥の距離が混ざった点だけで、奥の物は見えない。物は自車の箱の外にはみ出るので、
+    # 箱では落ちない。角度は LiDAR の座標 (機体に対して yaw 180 度) で、機体の左 +83〜+98 度に当たる。
+    # 物の位置を変えたら範囲を見直す。範囲の中を落とす InPlace 版を使う (LaserScanAngularBoundsFilter は
+    # 範囲の外を落とす)。落とした点は、箱のフィルタと同じく NaN にする (既定は range_max + 1)
+    filter3:
+      name: self_occlusion_sector
+      type: laser_filters/LaserScanAngularBoundsFilterInPlace
+      params:
+        lower_angle: -1.693
+        upper_angle: -1.431
+        replace_with_nan: true

@@ -1,0 +1,51 @@
+version: "2.0"
+name: localization_mapless_section_gnss_single
+description: >
+  localization_mapless_section を、単独測位程度の GNSS で走る (data/faults/mapless_gnss_single.yaml。ゆっくり変わる 1 m 程度の
+  誤差と、広間で向きの違う 1〜1.5 m のずれ、粗い申告の精度)。申告の精度が粗いので、出口の照合は GNSS の候補に頼れず、
+  推測航法と EKF の周りで決める。区間の中の自己位置は数 m ずれうる。
+  確かめること: ずれても車に接触せず、出口の照合が決着して (confirmed・relocated) AMCL が戻り、最後まで走りきる。
+profile: mg01
+world: warehouse
+tags: [localization, mapless, mg_sequencer]
+timeout: 600
+
+record_topics: [/sim_scenario_test/entity_poses, /amcl_pose_origin, /odom/gps, /ekf_global_odom, /odom, /localization/status, /amcl_gate_arbiter/state, /speed_limit, /cmd_vel, /initialpose, /rosout]
+
+sim_args:
+  sensor_fault_file: "pkg://mg_scenario_test/scenarios/data/faults/mapless_gnss_single.yaml"
+
+stack_args:
+  # 自己位置監視と AMCL 検証ゲートがある構成で確かめる (休止は自己位置監視の扱い。.env によらない)
+  localization_config: supervised
+  map_path: "pkg://mg_scenario_test/scenarios/data/mapless_section/localization.yaml"
+  planning_map_path: "pkg://mg_scenario_test/scenarios/data/mapless_section/planning.yaml"
+  waypoints_load_path: "pkg://mg_scenario_test/scenarios/data/mapless_section_waypoints.yaml"
+
+obstacles:
+  parked_blocking:
+    model: { type: primitive, shape: box, size: { x: 4.4, y: 1.8, z: 1.5 }, static: true }
+  parked_side:
+    model: { type: primitive, shape: box, size: { x: 4.4, y: 1.8, z: 1.5 }, static: true }
+
+setup:
+  - respawn: { pose: { x: 0.0, y: 0.0, yaw: 0.0 }, settle_sec: 3.0 }
+  - spawn: { obstacle: parked_blocking, pose: { frame: map, x: 4.0, y: 5.6, z: 0.75 } }
+  - spawn: { obstacle: parked_side, pose: { frame: map, x: 2.0, y: 7.4, z: 0.75 } }
+
+run:
+  mg_sequencer:
+    waypoints_file: "pkg://mg_scenario_test/scenarios/data/mapless_section_waypoints.yaml"
+    waypoint_timeout_sec: 200
+
+monitors:
+  - localization_suspension: {}
+  - obstacle_clearance: { obstacles: [parked_blocking, parked_side], min_clearance: 0.0, pose_source: sim }
+  - localization_hold: {}
+  # 合否に使わない記録: 区間の中のずれ、見かけの食い込み、脱出の段階
+  - pose_error: { deviation_m: 1.0 }
+  - map_overlap: { max_overlap_sec: 60.0 }
+
+expect:
+  - reached_all
+  - time_limit: { sec: 600 }

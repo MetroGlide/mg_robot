@@ -2,7 +2,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { useThree } from "@react-three/fiber";
 
-export type PoseInteractionMode = "pose_estimate" | "nav_goal";
+export type PoseInteractionMode =
+  | "pose_estimate"
+  | "pose_estimate_as_given"
+  | "nav_goal";
+
+const ARROW_COLORS: Record<PoseInteractionMode, string> = {
+  pose_estimate: "#facc15",
+  pose_estimate_as_given: "#22d3ee",
+  nav_goal: "#f97316",
+};
 
 interface PoseArrowInteractionProps {
   mode: PoseInteractionMode;
@@ -104,7 +113,7 @@ export default function PoseArrowInteraction({
   const dy = dragEnd.y - dragStart.y;
   const length = Math.max(Math.hypot(dx, dy), 0.001);
   const yaw = Math.atan2(dy, dx);
-  const color = mode === "pose_estimate" ? "#facc15" : "#f97316";
+  const color = ARROW_COLORS[mode];
   const headLength = Math.min(0.4, Math.max(0.18, length * 0.3));
   const stemLength = Math.max(0.06, length - headLength);
 

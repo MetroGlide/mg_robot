@@ -22,6 +22,7 @@ STATUS_ABORTED = 6
 
 BT_NORMAL = "normal.xml"
 BT_QUEUE_WAIT = "queue_wait.xml"
+BT_KEEP_MOVING = "keep_moving.xml"
 
 
 def _point(x, y):
@@ -81,6 +82,7 @@ def env():
     node = MagicMock()
     node.get_clock.return_value.now.return_value.nanoseconds = 0
     params = {"bt_xml_normal": BT_NORMAL, "bt_xml_queue_wait": BT_QUEUE_WAIT,
+              "bt_xml_keep_moving": BT_KEEP_MOVING,
               "plan_goal_match_tolerance": 0.6}
     node.declare_parameter.side_effect = lambda name, default: SimpleNamespace(
         value=params.get(name, default))
@@ -143,6 +145,7 @@ def _finish(result_future, status):
 def test_behavior_tree_for_each_mode(env):
     assert env.nav.behavior_tree_for("normal") == BT_NORMAL
     assert env.nav.behavior_tree_for("queue_wait") == BT_QUEUE_WAIT
+    assert env.nav.behavior_tree_for("keep_moving") == BT_KEEP_MOVING
     # default は BT を指定せず、Nav2 の既定の BT に任せる
     assert env.nav.behavior_tree_for("default") == ""
 
@@ -150,6 +153,14 @@ def test_behavior_tree_for_each_mode(env):
 def test_default_mode_sends_a_goal_without_a_behavior_tree(env):
     env.nav.send_goal(_waypoint(), env.on_result, navigation_mode="default")
     assert env.sent[-1].goal.behavior_tree == ""
+
+
+def test_navigation_mode_of_the_latest_goal(env):
+    assert env.nav.navigation_mode == ""
+    env.nav.send_goal(_waypoint(), env.on_result, navigation_mode="queue_wait")
+    assert env.nav.navigation_mode == "queue_wait"
+    env.nav.send_goal(_waypoint(), env.on_result)
+    assert env.nav.navigation_mode == "normal"
 
 
 def test_success(env):
@@ -279,6 +290,51 @@ def test_no_pass_without_plan(env):
     _start_through(env)
     env.feedback(9.0, 0.0, distance=1.0)
     assert env.results == []
+
+
+def _plan_missing_warnings(env):
+    return [c for c in env.node.get_logger().warning.call_args_list
+            if c.args[0].startswith('evt=nav.through_plan_missing')]
+
+
+def test_warns_once_when_no_plan_arrives(env):
+    _start_through(env)
+    _set_time(env, 9.9)
+    env.feedback(1.0, 0.0)
+    assert _plan_missing_warnings(env) == []
+    _set_time(env, 10.0)
+    env.feedback(1.0, 0.0)
+    _set_time(env, 15.0)
+    env.feedback(1.0, 0.0)
+    assert len(_plan_missing_warnings(env)) == 1
+    assert env.results == []
+
+
+def test_no_plan_missing_warning_when_plan_arrives(env):
+    _start_through(env)
+    env.plan(_path(_straight(0.0, 10.0)))
+    _set_time(env, 20.0)
+    env.feedback(1.0, 0.0)
+    assert _plan_missing_warnings(env) == []
+
+
+def test_plan_missing_warning_is_once_per_goal(env):
+    _start_through(env)
+    _set_time(env, 10.0)
+    env.feedback(1.0, 0.0)
+    env.nav.send_goal(_waypoint(index=1, is_through_point=True), env.on_result)
+    env.accept()
+    _set_time(env, 20.0)
+    env.feedback(1.0, 0.0)
+    assert len(_plan_missing_warnings(env)) == 2
+
+
+def test_stop_point_does_not_warn_plan_missing(env):
+    env.nav.send_goal(_waypoint(), env.on_result)
+    env.accept()
+    _set_time(env, 20.0)
+    env.feedback(1.0, 0.0)
+    assert _plan_missing_warnings(env) == []
 
 
 def test_stale_plan_to_previous_goal_is_ignored(env):

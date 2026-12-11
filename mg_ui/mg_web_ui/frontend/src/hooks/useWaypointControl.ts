@@ -15,7 +15,12 @@ export interface PoseInput {
   yaw: number;
 }
 
-export type MapInteractionMode = "none" | "pose_estimate" | "nav_goal";
+/** pose_estimate_as_given は、照合せずに、指定した姿勢のまま補正する初期姿勢の指定 */
+export type MapInteractionMode =
+  | "none"
+  | "pose_estimate"
+  | "pose_estimate_as_given"
+  | "nav_goal";
 
 function stampNow() {
   const nowMs = Date.now();
@@ -97,12 +102,13 @@ export function useWaypointControl(
       data: jumpIndex,
     });
   const reload = () => call(SERVICES.WAYPOINT_RELOAD, {});
+  const resetDistance = () => call(SERVICES.WAYPOINT_RESET_DISTANCE, {});
 
   const publishInitialPose = (pose: PoseInput) => {
     onError(null);
     try {
       client.publish(
-        TOPICS.INITIALPOSE,
+        TOPICS.MANUAL_INITIAL_POSE,
         "geometry_msgs/msg/PoseWithCovarianceStamped",
         buildInitialPoseMessage(pose),
       );
@@ -114,9 +120,14 @@ export function useWaypointControl(
   const handleMapPoseSet = (x: number, y: number, yaw: number) => {
     onError(null);
     try {
-      if (interactionMode === "pose_estimate") {
+      if (
+        interactionMode === "pose_estimate" ||
+        interactionMode === "pose_estimate_as_given"
+      ) {
         client.publish(
-          TOPICS.INITIALPOSE,
+          interactionMode === "pose_estimate"
+            ? TOPICS.MANUAL_INITIAL_POSE
+            : TOPICS.MANUAL_INITIAL_POSE_AS_GIVEN,
           "geometry_msgs/msg/PoseWithCovarianceStamped",
           buildInitialPoseMessage({ x, y, z: 0.0, yaw }),
         );
@@ -156,6 +167,7 @@ export function useWaypointControl(
     resume,
     jump,
     reload,
+    resetDistance,
     publishInitialPose,
     handleMapPoseSet,
   };
