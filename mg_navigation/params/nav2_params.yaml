@@ -142,7 +142,8 @@ behavior_server:
     min_rotational_vel: 0.4
     # 旋回の加速度 [rad/s²]。RPP の max_angular_accel と velocity_smoother の旋回の max_accel / max_decel も同じ値にする。
     # アンカー (&名前 / *名前) はスカラー専用。リストや辞書に置くと Nav2 が起動しない (test_nav2_params_consistency.py が検査する)
-    rotational_acc_lim: &w_acc 1.5
+    # rotational_acc_lim: &w_acc 1.5
+    rotational_acc_lim: &w_acc 2.0
 
 controller_server:
   ros__parameters:
