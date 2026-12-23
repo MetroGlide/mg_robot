@@ -6,7 +6,7 @@ description: >
   最後まで到達することを確認する。
 profile: mg01
 world: warehouse
-tags: [full, mg_sequencer, stop_restart]
+tags: [mg_sequencer, stop_restart]
 
 stack_args:
   waypoints_load_path: "pkg://mg_scenario_test/scenarios/data/through_waypoints.yaml"

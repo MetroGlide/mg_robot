@@ -1,5 +1,5 @@
 version: "2.0"
-name: waypoints_sequencer_mode
+name: example_waypoints_sequencer
 description: >
   走行を waypoint_sequencer に委ねる例。sequencer の status を監視して waypoint の
   通過を判定する。wait_trigger で停止する waypoint では自動的に start を呼ぶ。

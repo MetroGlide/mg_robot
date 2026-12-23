@@ -13,7 +13,7 @@ description: >
   amcl_reset は最後の WP に置き、実行成功までを確認する (実行後の走行は行わない)。
 profile: mg01
 world: warehouse
-tags: [full, mg_sequencer, waypoint_actions]
+tags: [mg_sequencer, waypoint_actions]
 
 stack_args:
   waypoints_load_path: "pkg://mg_scenario_test/scenarios/data/actions_waypoints.yaml"

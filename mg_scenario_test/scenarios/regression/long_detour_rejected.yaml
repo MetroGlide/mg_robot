@@ -12,7 +12,7 @@ description: >
   計画用地図を stack_args で差し替えるので、attach (起動済みの環境で実行) では使えない。
 profile: mg01
 world: warehouse
-tags: [full, static_obstacle, mg_sequencer]
+tags: [static_obstacle, mg_sequencer]
 timeout: 240
 
 stack_args:

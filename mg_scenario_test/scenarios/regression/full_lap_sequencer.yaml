@@ -5,7 +5,7 @@ description: >
   wait_trigger の停止点を含む) を、waypoint_sequencer で 1 周する長時間テスト。
 profile: mg01
 world: warehouse
-tags: [full, mg_sequencer, long]
+tags: [mg_sequencer, long]
 
 setup:
   - respawn: { pose: { x: 0.0, y: 0.0, yaw: 0.0 }, settle_sec: 3.0 }

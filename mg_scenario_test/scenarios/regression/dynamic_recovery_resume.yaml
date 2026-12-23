@@ -8,7 +8,7 @@ description: >
   見えている端を回る経路が引けて迂回してしまう。囲い込めば全体が見え、計画は必ず失敗する。
 profile: mg01
 world: warehouse
-tags: [full, dynamic_obstacle, recovery, nav2_goals]
+tags: [dynamic_obstacle, recovery, nav2_goals]
 
 obstacles:
   wall_front:

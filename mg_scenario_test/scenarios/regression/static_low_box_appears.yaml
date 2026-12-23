@@ -6,7 +6,7 @@ description: >
   再開せず、居座るのでリカバリーで迂回し、箱に接触せずにゴールへ到達することを確認する。
 profile: mg01
 world: warehouse
-tags: [full, static_obstacle, obstacle_detection, nav2_goals]
+tags: [static_obstacle, obstacle_detection, nav2_goals]
 
 obstacles:
   low_box:
