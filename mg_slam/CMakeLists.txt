@@ -16,7 +16,6 @@ endif()
 # Find ament packages and libraries for ament and system dependencies
 ################################################################################
 find_package(ament_cmake REQUIRED)
-find_package(ament_cmake_python REQUIRED)
 
 find_package(rclpy REQUIRED)
 find_package(geometry_msgs REQUIRED)
@@ -36,18 +35,10 @@ install(DIRECTORY launch params rviz doc
 ################################################################################
 # for python nodes
 ################################################################################
-ament_python_install_package(slam_gnss_2d
-  PACKAGE_DIR scripts/slam_gnss_2d
-)
-
 install(PROGRAMS
   scripts/actual_path_publisher.py
-  scripts/slam_gnss_2d/nodes/slam_node.py
-  scripts/slam_gnss_2d/nodes/slam_offline_node.py
-  scripts/slam_gnss_2d/nodes/reoptimize_node.py
-  scripts/slam_gnss_2d/nodes/slam_gnss_nav_bridge_node.py
-  scripts/slam_gnss_2d/nodes/anchor_publisher_node.py
-  scripts/slam_gnss_2d/nodes/pose_graph_preview_node.py
+  scripts/anchor_publisher_node.py
+  scripts/pose_graph_preview_node.py
   DESTINATION lib/${PROJECT_NAME}
 )
 
