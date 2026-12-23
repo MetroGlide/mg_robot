@@ -46,6 +46,7 @@ make build-robot      # 実機向け一括ビルド（Gazeboシミュレータ�
 make build svc=slam   # イメージビルド（collect_deps.sh自動実行）
 make test             # 全テスト実行
 make test pkg=<pkg>   # 特定パッケージのテスト
+make test-cpp         # C++ の gtest (pkg=<パッケージ名> で絞り込み)
 make bag-summary      # .env指定のrosbagを解析し同ディレクトリにsummary.mdを出力
 make bag-plot-gnss    # GNSS軌跡・Fix状態・精度を可視化（CIRCLES=1で精度円、SCALE=10で倍率指定、TO_TOOLS=1でtools/data/保存）
 make bag-plot-gnss-map  # MAP_PATH/map_list.txtの地図群に、gnss_transform.yamlで変換したGNSSの位置・精度を重ねて描画（CIRCLES=1, SCALE=10, TO_TOOLS=1対応）

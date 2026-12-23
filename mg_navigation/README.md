@@ -138,11 +138,10 @@ make rviz2-navigation                         # (別端末) RViz2
 make test pkg=mg_navigation   # Nav2 のパラメータの整合、watchdog の状態の対応づけ
 ```
 
-BT プラグインとコストマップのレイヤーの判定 (gtest) は、develop コンテナで colcon test を使う。
+BT プラグインとコストマップのレイヤーの判定 (gtest) は、`make test-cpp` で実行する。
 
 ```bash
-colcon build --packages-select mg_navigation
-colcon test --packages-select mg_navigation --ctest-args -R test_ && colcon test-result --verbose
+make test-cpp pkg=mg_navigation
 ```
 
 ## 依存

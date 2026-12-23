@@ -183,9 +183,7 @@ MMI は Maker Nano RP2040 のマイコンで、USB CDC の固定長のバイナ�
 make test pkg=mg_drivers
 
 # C++ (障害物検出のロジックの gtest)
-docker exec <develop コンテナ> bash -c \
-  "cd /root/ros2_ws && colcon build --packages-select mg_drivers --cmake-args -DBUILD_TESTING=ON && \
-   ./build/mg_drivers/test_obstacle_detector"
+make test-cpp pkg=mg_drivers
 
 # 点群の生成 (mg_utils)
 make test pkg=mg_utils

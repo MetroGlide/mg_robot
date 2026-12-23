@@ -99,7 +99,7 @@ make test pkg=mg_utils
 - `test/test_event_log.py`: イベントの書式の作成と読み取り
 - `test/test_record_topics.py`: 収録するトピックの一覧の読み込み・結合と、監視用の一覧の中身
 - `test/test_monitoring_*.py`: 途絶・受信頻度の判定、しきい値、レベルの変化の検出、設定の読み取り (ROS 不要)
-- `test/test_event_format.cpp`: C++ のイベントの書式 (`colcon test`)
+- `test/test_event_format.cpp`: C++ のイベントの書式 (`make test-cpp`)
 
 ROS が必要な `topic_source`、`diagnostic_task` は、`make test` (ROS を読み込まない) では調べない。`develop` コンテナで ROS を読み込んで動かして確かめる。
 

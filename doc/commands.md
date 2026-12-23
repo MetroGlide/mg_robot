@@ -108,8 +108,9 @@ Gazebo とナビゲーションを起動して合否を判定する。詳細は 
 | `make down` | すべてのサービスを止める |
 | `make config` | compose の設定を展開して確認する |
 | `make test [pkg=<パッケージ>] [OPTS="-k ..."]` | develop コンテナで pytest を実行する |
+| `make test-cpp [pkg=<パッケージ>]` | develop コンテナで、対象のパッケージをビルドし直して C++ の gtest を `colcon test` で実行する |
 
-- `make test` は Python のテストだけを実行する。C++ の gtest は `colcon test` で実行する ([mg_drivers の README](../mg_drivers/README.md) など)。
+- `make test` は Python のテストだけを実行する。C++ の gtest は `make test-cpp` で実行する。
 - Web UI のテストは `make ui-test`。
 - 文書のリンクとアンカー、コードから文書への参照の検査は `make test pkg=tools OPTS="-k docs_links"` ([書き方の規約](./documentation_guide.md))。
 

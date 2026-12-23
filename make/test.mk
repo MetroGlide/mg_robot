@@ -1,6 +1,6 @@
 ##@ テスト (単体テスト・UI 検査・シナリオテスト)
 
-.PHONY: test ui-lint ui-test \
+.PHONY: test test-cpp ui-lint ui-test \
         scenario-test scenario-test-all scenario-test-attach scenario-validate scenario-env scenario-env-stop scenario-plot \
         waypoint-validate
 
@@ -14,6 +14,17 @@ test: ## pytest を実行 [pkg=<パッケージ> OPTS]
 	  "cd /app && \
 	   PYTHONPATH=\$$(find /app -maxdepth 1 -mindepth 1 -type d | tr '\n' ':')\$$(find /app -mindepth 3 -maxdepth 3 -name package.xml -printf '%h:') \
 	   python3 -m pytest $(if $(pkg),$(pkg)/test/,) -v $(OPTS)"
+
+# develop コンテナで C++ の gtest を colcon test で実行する。イメージのビルド結果に、対象のパッケージだけを
+# ビルドし直して重ねる (コンテナは --rm なので、ビルドし直した結果は残らない)。
+#   pkg=<パッケージ>  対象のパッケージ (パッケージ名。空白区切りで複数。省略時は gtest のあるパッケージすべて)
+_cpp_test_pkgs = $(or $(pkg),mg_drivers mg_navigation mg_utils slam_gnss_2d)
+test-cpp: ## C++ の gtest を実行 [pkg=<パッケージ>]
+	$(COMPOSE) run --rm --no-deps develop bash -c \
+	  "source /opt/ros/humble/setup.bash && cd /root/ros2_ws && \
+	   colcon build --symlink-install --packages-select $(_cpp_test_pkgs) --cmake-args -DCMAKE_BUILD_TYPE=Release && \
+	   colcon test --packages-select $(_cpp_test_pkgs) --ctest-args -R '^test_' && \
+	   colcon test-result --verbose"
 
 # ウェイポイントのファイルを走行前に検証する (形式、アクション、load_map の地図)。誤りがあれば失敗する。
 #   WAYPOINT=<yaml>  検証するファイル (コンテナ内のパス。省略時は .env の WAYPOINT_PATH)
