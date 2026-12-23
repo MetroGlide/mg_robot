@@ -75,14 +75,18 @@ scenario-test: ## シナリオを 1 本実行 [SCENARIO=<名前> GUI PROFILE ROB
 #   REPEAT=N         繰り返し回数
 #   EXAMPLES=1       examples/ も含める
 #   KNOWN=1          known_issue タグ (既知の問題で失敗するシナリオ) も含める (既定は除外)
+#   MEASURE=1        measurement タグ (合否ではなく値を残す測定) も含める。TAGS を指定したときは指定のタグで選ぶので常に含める
 #   GUI=1 / PROFILE=<名前> / ROBOT=<実機PCのIP>  scenario-test と同じ
 #   SHARDS=N         N 本に分けて並列に実行する。結果は同じディレクトリにまとめ、進み具合と junit は分け札ごと
 #                    (progress_<I>of<N>.json)。ROS_DOMAIN_ID と Gazebo の区画を分けて隔離する。ROBOT・GUI とは使えない。
 #                    始める前に資源を確かめ、足りなければ始めない (1 本あたり CPU 5 コア・メモリ 2 GB を見込み、
 #                    今の負荷の平均と合わせて CPU の 7 割、空きのメモリから余裕 4 GB を残す。負荷で時間がずれると
 #                    結果が変わるため)。並列の計測の間は、ビルドや重いテストを同時に流さない
-_run_all_args = run-all $(_scenario_dir)/regression $(if $(EXAMPLES),$(_scenario_dir)/examples) $(_remote_arg) $(if $(KNOWN),,--exclude-tags known_issue) $(if $(filter smoke,$(TIER)),--tags smoke) $(if $(TAGS),--tags $(TAGS)) $(if $(REPEAT),--repeat $(REPEAT)) $(if $(GUI),--gui) $(if $(PROFILE),--profile $(PROFILE))
-scenario-test-all: ## 回帰テストを一括実行 [TIER TAGS REPEAT EXAMPLES KNOWN GUI PROFILE ROBOT SHARDS LOCALIZATION_CONFIG LOCALIZATION_MONITOR LOCALIZATION_PRESET LOCALIZATION_PROFILE LOCALIZATION_GATE]
+_comma := ,
+_space := $(subst ,, )
+_exclude_tags = $(subst $(_space),$(_comma),$(strip $(if $(KNOWN),,known_issue) $(if $(MEASURE)$(TAGS),,measurement)))
+_run_all_args = run-all $(_scenario_dir)/regression $(if $(EXAMPLES),$(_scenario_dir)/examples) $(_remote_arg) $(if $(_exclude_tags),--exclude-tags $(_exclude_tags)) $(if $(filter smoke,$(TIER)),--tags smoke) $(if $(TAGS),--tags $(TAGS)) $(if $(REPEAT),--repeat $(REPEAT)) $(if $(GUI),--gui) $(if $(PROFILE),--profile $(PROFILE))
+scenario-test-all: ## 回帰テストを一括実行 [TIER TAGS REPEAT EXAMPLES KNOWN MEASURE GUI PROFILE ROBOT SHARDS LOCALIZATION_CONFIG LOCALIZATION_MONITOR LOCALIZATION_PRESET LOCALIZATION_PROFILE LOCALIZATION_GATE]
 ifeq ($(SHARDS),)
 	$(_scenario_run)="$(_run_all_args) $(_scenario_results)" scenario-test
 else

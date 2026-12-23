@@ -29,13 +29,13 @@ make scenario-test-all REPEAT=3 TIER=smoke          # 繰り返して安定性�
 make scenario-test-all TAGS=anomaly REPEAT=3 SHARDS=3  # 3 本に分けて並列に実行する (結果は 1 つのディレクトリ)
 make scenario-test-all TIER=smoke LOCALIZATION_PRESET=none  # 構成の一部 (ここではプリセット) を外したスタックで実行
 make scenario-test-all TAGS=localization LOCALIZATION_PROFILE=hypotheses  # 自己位置監視のプロファイルを重ねて実行
-make scenario-test-all TAGS=anomaly KNOWN=1 LOCALIZATION_CONFIG=legacy  # 比べる構成 (legacy / supervised) を選んで実行
+make scenario-test-all TAGS=anomaly LOCALIZATION_CONFIG=legacy  # 比べる構成 (legacy / supervised) を選んで実行
 ```
 
 | ターゲット | 内容 |
 |---|---|
 | `make scenario-test SCENARIO=<名前\|パス> [GUI=1] [PROFILE=]` | シミュレータ・ナビゲーションごと起動して 1 本実行。名前は `scenarios/regression/`・`examples/` 配下 (拡張子なし) |
-| `make scenario-test-all [TIER=smoke] [TAGS=a,b] [REPEAT=N] [EXAMPLES=1] [KNOWN=1] [GUI=1] [PROFILE=]` | 回帰テストを、1 本ごとにスタックを起動し直して実行。`TIER=smoke` で smoke タグのみ、`EXAMPLES=1` で見本も含める、`KNOWN=1` で既知の問題 (`known_issue` タグ) のシナリオも含める、`GUI=1` でシミュレータの GUI を表示 |
+| `make scenario-test-all [TIER=smoke] [TAGS=a,b] [REPEAT=N] [EXAMPLES=1] [KNOWN=1] [MEASURE=1] [GUI=1] [PROFILE=]` | 回帰テストを、1 本ごとにスタックを起動し直して実行。`TIER=smoke` で smoke タグのみ、`EXAMPLES=1` で見本も含める、`KNOWN=1` で既知の問題 (`known_issue` タグ) のシナリオも含める、`MEASURE=1` で測定用 (`measurement` タグ。`TAGS` を指定したときは常に含める) も含める、`GUI=1` でシミュレータの GUI を表示 |
 | `make scenario-env [GUI=1] [PROFILE=mg01] [WORLD=warehouse]` / `make scenario-env-stop` | attach 用に、プロファイルのシミュレータとナビゲーションをバックグラウンドで起動したままにする / 止める |
 | `make scenario-test-attach SCENARIO=...` | 起動済みのシミュレータ・スタック (`make scenario-env`) に接続して実行。シミュレータを起動し直さないので GUI を開いたまま続けて確認できる。スタックの状態を引き継ぐため確認・反復開発用 |
 | `make scenario-validate` | シナリオ YAML の静的検証 |
@@ -64,7 +64,7 @@ make scenario-test-all TAGS=anomaly KNOWN=1 LOCALIZATION_CONFIG=legacy  # 比べ
 ## Web UI から実行する
 
 mg_web_ui の **Scenario Test** ページから、シナリオの選択・実行・停止、進み具合とログ、結果 (checks・events・ログ) と過去の実行を確認できます。
-シナリオの一覧には YAML の `description` を 2 行まで出し (▸ で全文。「説明を表示」のチェックで出し入れ)。「smoke を選択」「full を選択」のボタンで、そのタグに絞り込んで該当シナリオ(known_issue 除く)だけを選択できます、「実行状況」には、起動中は実行予定の一覧、実行が始まると履歴で選んでいた run から自動で最新に切り替わり (履歴の run を見ている間も、実行中の run は上に別パネルで出す)、実行中は「n/N 本目・シナリオ名・説明・経過時間」、終了後は結果の要約と失敗したシナリオの一覧を出します。進み具合はシナリオ 1 本ごとに色分けした区切りのバーで見られ (履歴にも小さく出る)、押すとそのシナリオの結果を開きます。経過時間は `progress.json` の `started_at` (タイムゾーン付き) から計算します。
+シナリオの一覧には YAML の `description` を 2 行まで出し (▸ で全文。「説明を表示」のチェックで出し入れ)。「smoke を選択」「full を選択」のボタンで、`make scenario-test-all TIER=smoke` / `TIER=full` と同じシナリオ (回帰テストのうち、smoke は smoke タグのもの、full は全件。どちらも known_issue・measurement を除く) だけを選択できます、「実行状況」には、起動中は実行予定の一覧、実行が始まると履歴で選んでいた run から自動で最新に切り替わり (履歴の run を見ている間も、実行中の run は上に別パネルで出す)、実行中は「n/N 本目・シナリオ名・説明・経過時間」、終了後は結果の要約と失敗したシナリオの一覧を出します。進み具合はシナリオ 1 本ごとに色分けした区切りのバーで見られ (履歴にも小さく出る)、押すとそのシナリオの結果を開きます。経過時間は `progress.json` の `started_at` (タイムゾーン付き) から計算します。
 操作は mg_system_manager の `/scenario/` の API が行います (中身は `make scenario-test*` と同じ `docker compose run scenario-test`)。
 
 ```bash

@@ -82,7 +82,7 @@ Gazebo とナビゲーションを起動して合否を判定する。詳細は 
 | :--- | :--- |
 | `make scenario-validate` | シナリオ YAML の静的検証 (シミュレータ不要) |
 | `make scenario-test SCENARIO=<名前\|パス>` | スタックを起動して 1 本実行する。`GUI=1` で表示、`PROFILE=`、`ROBOT=<実機 PC の IP>` を指定できる |
-| `make scenario-test-all [TIER=smoke]` | 回帰テストを 1 本ごとにスタックを起動し直して実行する。`TAGS`、`REPEAT`、`EXAMPLES=1`、`KNOWN=1`、`GUI=1` も指定できる |
+| `make scenario-test-all [TIER=smoke]` | 回帰テストを 1 本ごとにスタックを起動し直して実行する。`TAGS`、`REPEAT`、`EXAMPLES=1`、`KNOWN=1`、`MEASURE=1`、`GUI=1` も指定できる |
 | `make scenario-env [GUI=1] [PROFILE=] [WORLD=]` | attach 用にシミュレータとナビゲーションを起動したままにする (compose サービス `scenario-env`) |
 | `make scenario-test-attach SCENARIO=<名前>` | `scenario-env` に接続して 1 本実行する |
 | `make scenario-env-stop` | `scenario-env` を止める |
