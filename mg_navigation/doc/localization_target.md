@@ -102,4 +102,4 @@ LiDAR なし・GNSS 弱のような、合格の条件を満たせない状況を
 - 異常パターンのシナリオ (`anomaly`・`anomaly_holdout`・`anomaly_sensor` のタグ、各 3 回) で、AMCL 検証ゲートのノードだけの構成 (`LOCALIZATION_MONITOR=motion_gate`、プリセットなし、初期化ノードの照合あり) と構成 `supervised` の前身 (統合前、AMCL 検証ゲートなし) を比べた (2026-11-25。結果は `~/ros2_data/scenario_results/20261125_000544`・`20261125_000544b` と `20261118_222738`)。合格の目安 ([localization_failure_ledger.md](./localization_failure_ledger.md#異常パターンのシナリオの合格の目安)) を外したのは、AMCL 検証ゲートのノードの構成だけで、2 種類だった。
   - GNSS が弱る回: AMCL は正しいのに、EKF がずれた GNSS に付いていった。AMCL 検証ゲートのノードは GNSS を疑わない。→ 自己位置監視の GNSS の判定と分散の対処を残す。
   - 離れた所からの起動: AMCL 検証ゲートのノードの起動の直後の確かめが、低い一致率で GNSS 寄りの誤った姿勢を決め、初期化ノードの正しい姿勢 (初期全周探索) を上書きした。→ 未初期化の処理を 1 か所にし、初期全周探索を候補にする。
-- AMCL 検証ゲートの照合の規則と戻し方の根拠は、記録の再生 ([tools の localization_evaluation.md](../../tools/doc/localization_evaluation.md)) と、シナリオ `gate_jump_driving`・`gate_drift_driving` ([scenarios の README](../../mg_scenario_test/scenarios/README.md))。
+- AMCL 検証ゲートの照合の規則と戻し方の根拠は、記録の再生 ([tools の localization_evaluation.md](../../tools/doc/localization_evaluation.md)) と、シナリオ `gate_jump_driving` ([scenarios の README](../../mg_scenario_test/scenarios/README.md))。

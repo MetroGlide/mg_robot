@@ -7,7 +7,7 @@ description: >
   確かめる。対照として、測位用の地図は LiDAR に映る要素をそのまま描いたもの (localization_true.yaml。散らさない)。ずれは必須にしない。自己位置推定の構成は環境変数 LOCALIZATION_PRESET で選ぶ (元の設定と robust を同じ条件で比べる)。自己位置監視あり。
 profile: mg01
 world: garden
-tags: [localization, weak, corner, garden, mg_sequencer, known_issue]
+tags: [localization, weak, corner, garden, mg_sequencer]
 timeout: 600
 
 record_topics: [/scan_top_lidar, /tf, /tf_static, /particle_cloud, /amcl_pose_origin, /localization/status, /odom]
