@@ -5,7 +5,7 @@ description: >
   対照は anomaly_baseline。構成は LOCALIZATION_CONFIG で選ぶ。
 profile: mg01
 world: warehouse
-tags: [localization, anomaly, mg_sequencer, known_issue]
+tags: [localization, anomaly, mg_sequencer, measurement]
 timeout: 600
 
 record_topics: [/sim_scenario_test/entity_poses, /amcl_pose_origin, /odom/gps, /ekf_global_odom, /odom, /localization/status, /cmd_vel, /initialpose, /rosout]

@@ -10,7 +10,7 @@ description: >
   通路の前に開けた場所を走り、自己位置監視の準備ができて通路に入ってから注入する。
 profile: mg01
 world: warehouse
-tags: [localization, drift, mg_sequencer, known_issue]
+tags: [localization, drift, mg_sequencer]
 timeout: 300
 
 stack_args:
