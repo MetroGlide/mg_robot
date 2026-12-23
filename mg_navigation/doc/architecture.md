@@ -31,7 +31,7 @@ controller_server ─ cmd_vel_nav ─► collision_monitor ─ cmd_vel_collision
 - **速度の上限と加減速は `velocity_smoother` が最後に決める** (`OPEN_LOOP`。`scale_velocities` で並進と旋回の比を保つ)。`max_velocity` を明示しないと `velocity_smoother` の既定値が実際の上限になるので、必ず明示する。
 - 守る関係 (テストが検査する):
   - `max_velocity` の並進は、`FollowPath` の `desired_linear_vel` と同じ (アンカー `&v_max`)。
-  - 旋回の加速度は、`behavior_server` の `rotational_acc_lim`、RPP の `max_angular_accel`、smoother の `max_accel` と `max_decel` の旋回で同じ (アンカー `&w_acc`)。
+  - 旋回の加速度は、`behavior_server` の `rotational_acc_lim`、RPP の `max_angular_accel`、smoother の `max_accel` と `max_decel` の旋回で同じ (アンカー `&w_acc`。`max_decel` は符号を反転した値なのでアンカーを使えず、手で合わせる。`test_nav2_params_consistency.py` が検査する)。
   - 加速は穏やかに、減速は大きめにする (`max_decel` の絶対値が大きい)。
 - 実機では `motor_driver_node` の `motor_driver.max_speed` ([mg_drivers](../../mg_drivers/README.md)) も上限になる。`max_velocity` 以上にする。
 - `OPEN_LOOP` なので、実機のモータが `max_decel` どおりに減速できるかは、別に確認する。`collision_monitor` の停止の余裕はこの値から決めている。

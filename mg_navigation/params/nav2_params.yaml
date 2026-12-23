@@ -142,7 +142,6 @@ behavior_server:
     min_rotational_vel: 0.4
     # 旋回の加速度 [rad/s²]。RPP の max_angular_accel と velocity_smoother の旋回の max_accel / max_decel も同じ値にする。
     # アンカー (&名前 / *名前) はスカラー専用。リストや辞書に置くと Nav2 が起動しない (test_nav2_params_consistency.py が検査する)
-    # rotational_acc_lim: &w_acc 1.5
     rotational_acc_lim: &w_acc 2.0
 
 controller_server:
@@ -628,6 +627,7 @@ velocity_smoother:
     max_velocity: [*v_max, 0.0, 1.2] # x, y, theta
     min_velocity: [-0.3, 0.0, -1.2]
     max_accel: [1.0, 0.0, *w_acc]
-    max_decel: [-2.0, 0.0, -1.5]
+    # 旋回の減速は &w_acc の符号を反転した値。アンカーは符号を反転できないので、&w_acc を変えたら手で合わせる
+    max_decel: [-2.0, 0.0, -2.0]
     deadband_velocity: [0.0, 0.0, 0.0]
     velocity_timeout: 1.0
