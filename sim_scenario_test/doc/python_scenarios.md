@@ -34,19 +34,21 @@ def test_reaches_goal(goal, tmp_path):
 
 ## 実行方法
 
-シミュレータを起動するので、通常の単体テストとは分けて実行します。`mg_scenario_test/sim_tests/` が実例です。
+シミュレータを起動するので、通常の単体テストとは分けて、シナリオテストのコンテナで実行します (例: テストを `<dir>` に置いた場合)。
 
 ```bash
 docker compose run --rm -e SCENARIO_SIM=1 -e PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 scenario-test \
   bash -c "source /opt/ros/humble/setup.bash && source /root/ros2_ws/install/setup.bash && \
-           cd /app && python3 -m pytest mg_scenario_test/sim_tests -v"
+           cd /app && python3 -m pytest <dir> -v"
 ```
 
 - ROS 環境を source すると `launch_testing` の pytest プラグインが pytest 9 と衝突するため、
   `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1` でプラグインの自動読み込みを止めます。
 - `make test` (develop コンテナ) にはシミュレータ側の依存 (`nav2_simple_commander` など) がなく、import の段階で失敗します。
-  環境変数 `SCENARIO_SIM` がないときは集めないようにします (例: `mg_scenario_test/conftest.py` の `collect_ignore`)。
+  環境変数 `SCENARIO_SIM` がないときは集めないようにします (`conftest.py` に
+  `collect_ignore = [] if os.environ.get("SCENARIO_SIM") else ["<dir>"]`)。
   あわせて `SCENARIO_SIM` を見てスキップする (`pytest.mark.skipif`) と、依存のある環境で誤って実行しません。
+- YAML のシナリオを回すだけなら、`make scenario-test-all` を使います (pytest で包む必要はありません)。
 - 1 本ごとに新しくスタックを起動するので、1 本あたり 1 分前後以上かかります。
 
 ## エンジンを直接使う

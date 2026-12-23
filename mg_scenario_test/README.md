@@ -9,7 +9,6 @@ Gazebo 上で MG-01 のナビゲーションをシナリオ YAML で自動テス
 | MG 固有のプラグイン (waypoint_sequencer 用ドライバ・action・trigger、`collision_monitor` の monitor、MG の waypoint 形式) | `mg_scenario_test/` |
 | シナリオ | `scenarios/` ([一覧](scenarios/README.md)) |
 | ユニットテスト | `test/` |
-| シミュレータを使う pytest 結合テストの例 | `sim_tests/` |
 
 汎用の仕組み (シナリオの書式・型・CLI・結果) は `sim_scenario_test` 側のドキュメントを参照してください。
 
@@ -59,7 +58,7 @@ make scenario-test-all TAGS=anomaly LOCALIZATION_CONFIG=legacy  # 比べる構�
 | `readiness` | 制限時間内に `lifecycle_manager_localization` と `lifecycle_manager_navigation` が起動するのを待つ |
 | `worlds` | `warehouse` (`mg_simulation` の SDF・地図・ウェイポイント・`gnss_transform.yaml`) |
 
-`sim_tests/` の pytest 結合テストの書き方は [sim_scenario_test/doc/python_scenarios.md](../sim_scenario_test/doc/python_scenarios.md)。
+pytest からシナリオを組み立てて実行する書き方は [sim_scenario_test/doc/python_scenarios.md](../sim_scenario_test/doc/python_scenarios.md)。
 
 ## Web UI から実行する
 
