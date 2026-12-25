@@ -115,3 +115,8 @@ make scenario-test-all TIER=smoke   # シミュレータでの回帰テスト (�
 | [doc/documentation_guide.md](./doc/documentation_guide.md) | 文書の種類、値を書かない規約、置き場所 |
 
 各パッケージの README から、そのパッケージの `doc/` へたどれる。
+
+## ライセンス
+
+[Apache License 2.0](./LICENSE)。Copyright 2021-2026 MetroGlide contributors。
+取り込んだ第三者のソフトウェアと、それを元にしたファイルのライセンスは [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)。
