@@ -16,9 +16,10 @@ Nav2 は Humble。`collision_monitor` と `costmap_2d` などは、リポジト�
 | `bt_navigator` | `nav2_bt_navigator` | Behavior Tree による `navigate_to_pose` |
 | `velocity_smoother` | `nav2_velocity_smoother` | 速度指令の加減速の制限 |
 | `collision_monitor` | `nav2_collision_monitor` | 速度指令に対する衝突の防止 (停止・減速) |
+| `speed_limit_arbiter` | `mg_navigation` | 要求元ごとの速度の上限を調停し、`controller_server` に出す。ライフサイクルノードではない ([README](../README.md#速度の上限の調停-speed_limit_arbiter)) |
 | `costmap_filter_info_server` | `nav2_map_server` | コストマップフィルタの情報。起動はするが、ライフサイクルの管理対象ではない |
 
-`lifecycle_manager_navigation` が、`costmap_filter_info_server` 以外のノードを管理する。`local_costmap` は `controller_server`、`global_costmap` は `planner_server` が持つ。
+`lifecycle_manager_navigation` が、`costmap_filter_info_server` と `speed_limit_arbiter` 以外のノードを管理する。`local_costmap` は `controller_server`、`global_costmap` は `planner_server` が持つ。
 `use_composition` は launch 引数で、切り替えるとノードごとに別プロセスか、同一プロセスかが変わる。
 
 ## 速度指令の経路
@@ -48,7 +49,7 @@ controller_server ─ cmd_vel_nav ─► collision_monitor ─ cmd_vel_collision
 ## Behavior Tree
 
 `bt_navigator` の既定の BT は Nav2 の `navigate_w_replanning_and_recovery.xml`。ウェイポイントのシーケンサは、ゴールごとに `mg_waypoint_navigation/behavior_trees/` の BT を指定する ([mg_waypoint_navigation](../../mg_waypoint_navigation/README.md#behavior-tree))。
-`plugin_lib_names` に `nav2_goal_updated_controller_bt_node` と、このパッケージの BT プラグイン (`mg_is_path_clear_condition_bt_node`、`mg_commit_path_action_bt_node`。[README](../README.md#bt-プラグイン)) が必要。
+`plugin_lib_names` に `nav2_goal_updated_controller_bt_node` と、このパッケージの BT プラグイン (`mg_*_bt_node`。一覧は [README](../README.md#bt-プラグイン)) が必要。
 
 ## AMCL
 

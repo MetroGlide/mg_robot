@@ -49,8 +49,9 @@ GNSS による初期化と自己位置監視ノードは、他のノードが立
 
 パラメータ・入出力・イベントは [localization_supervisor/doc/supervisor_node.md](../localization_supervisor/doc/supervisor_node.md)。このロボットでの使い方:
 
-- `localization_supervisor:=true` で、既定の監視 (`mg_navigation` の `amcl_watchdog_node`。共分散が大きければ GNSS で初期化し直す) のまま、自己位置監視ノードを並行して動かす。状態 `/localization/status` は自己位置監視ノードが出す (watchdog は出さない)。実機で通知の質を確かめるときに使う。watchdog と二重に再初期化しないよう、プロファイルは `notify_only` になる。
-- `localization_monitor:=supervisor` では、watchdog の代わりに自己位置監視ノードだけを動かし、基本設定の自動復旧を使う。watchdog と並行して動かすときは、プロファイル `notify_only` になる (二重に再初期化しない)。
+- 監視・AMCL 検証ゲート・プロファイルの組は、構成 (`localization_config`) で決まる。既定の構成 `supervised` は、自己位置監視ノードと AMCL 検証ゲートを使う ([構成の一覧](../mg_navigation/doc/localization.md#自己位置推定の構成))。以下は、組の一部だけを変えるときの引数。
+- 監視が `watchdog` のとき (構成 `legacy`)、`localization_supervisor:=true` で、`mg_navigation` の `amcl_watchdog_node` (共分散が大きければ GNSS で初期化し直す) のまま、自己位置監視ノードを並行して動かす。状態 `/localization/status` は自己位置監視ノードが出す (watchdog は出さない)。実機で通知の質を確かめるときに使う。watchdog と二重に再初期化しないよう、プロファイルは `notify_only` になる。
+- `localization_monitor:=supervisor` では、watchdog の代わりに自己位置監視ノードだけを動かす。復旧の仕方は、基本設定にプロファイルを重ねて決める。
 - 設定は `supervisor_config`、プロファイルは `localization_profile` (既定は構成の値) で渡す。走行中は `ros2 service call /localization_supervisor_node/set_profile localization_supervisor_msgs/srv/SetProfile "{profile: gnss_fallback}"` で切り替えられる。
 - GNSS による初期化 (`gnss_amcl_initializer_node`)・watchdog・人による `/initialpose`・`/set_pose` は、外からの再初期化として扱う (状態を戻して猶予を置く)。
 - `localization_gate:=true` (既定は構成の値) で、自己位置監視ノードの中で AMCL 検証ゲート (`supervision.yaml` の `gate` 節) を使う。姿勢補正・AMCL 検証ゲート・一時停止・起動の直後の姿勢 (GNSS の周りの初期全周探索) を AMCL 検証ゲートが決め、自己位置監視の復旧も AMCL 検証ゲートの照合で決める (分担は [design.md](../localization_supervisor/doc/design.md#amcl-検証ゲートを入れたとき))。初期化ノードと手動の初期姿勢の中継は起動しない。外からの `/initialpose` は、外からの再初期化ではなく、AMCL の飛びとして AMCL 検証ゲートが判定する。AMCL 検証ゲートの要求元は自己位置監視 (`supervisor`) だけになる。

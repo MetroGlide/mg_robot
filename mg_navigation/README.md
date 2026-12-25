@@ -35,6 +35,7 @@ AMCL の初期化・入/切の調停・自己位置監視ノードは [mg_locali
 | `IsPathBlocked` (Condition) | `mg_is_path_blocked_condition_bt_node` | 走行中に、経路の近くが塞がっているかを判定する。塞がっていると確定したときだけ SUCCESS。定期的な再計画を止めるゲートに使う |
 | `CommitPath` (Action) | `mg_commit_path_action_bt_node` | 計画の結果 (`candidate`) が今のゴールへの経路なら `path` に反映する。計画が失敗しても、今のゴールへの経路があれば保つ。なければ `path` を空にして FAILURE。直線距離に対して長すぎる候補 (極端な逆走・大回り) は、計画の失敗と同じに扱って乗らない。今と別のルートの候補を、出続けるまで保留できる (`switch_hold_time`) |
 | `FindFreeStart` (Action) | `mg_find_free_start_action_bt_node` | ロボットが計画用地図の障害物 (進入禁止の領域) にめり込んでいるとき、その領域の外の最も近い位置を `free_start` に出す。めり込んでいない、出られない、判定できないときは FAILURE |
+| `VerifyLocalization` (Action) | `mg_verify_localization_action_bt_node` | 自己位置監視に検証要求を出し、今の自己位置を確かめられたら SUCCESS。計画用地図の障害物にめり込んだときの脱出の前に使う |
 | `IsLocalizationHealthy` (Condition) | `mg_is_localization_healthy_condition_bt_node` | 自己位置監視の状態 (`/localization/status`) が `NORMAL` で新しければ SUCCESS。疑わしいときの走行側の対処を止めるために使う |
 
 判定の仕様、ポート、ログは [doc/bt_plugins.md](./doc/bt_plugins.md)。
@@ -76,7 +77,7 @@ controller_server の速度の上限 (`speed_limit_topic`、`nav2_msgs/SpeedLimi
 
 ### bringup.launch.py の引数
 
-`mg_bringup` の `bringup_navigation.launch.py` から、同じ名前で伝わる。
+`mg_bringup` の `bringup_navigation.launch.py` から伝わる。監視・ゲート・プリセット・プロファイルの既定は `mg_bringup` の構成 (`localization_config`) で決まり、この launch を直接起動したときの既定とは違う。
 
 | 引数 | 内容 |
 | :--- | :--- |
@@ -94,6 +95,7 @@ controller_server の速度の上限 (`speed_limit_topic`、`nav2_msgs/SpeedLimi
 | `localization_gate` | `true` で、自己位置監視ノードの中で AMCL 検証ゲートを使う (監視が `supervisor` のとき。姿勢補正・起動の直後の姿勢も自己位置監視ノードが決め、GNSS による初期化ノードは起動しない)。`observe` は判定と照合だけ (何もしない) |
 | `supervisor_config` | 自己位置監視の設定ファイル (既定は `mg_localization_supervisor` の `config/supervision.yaml`) |
 | `localization_profile` | 自己位置監視の設定に重ねるプロファイル (空は基本設定。監視が `watchdog` のときは `notify_only`) |
+| `localization_preset` | AMCL の params に重ねるプリセット (`params/localization_presets/<名前>.yaml`。空は重ねない) |
 | `rviz` | RViz2 の起動 |
 | `record_bag` | rosbag の収録 |
 | `namespace`、`use_namespace` | 名前空間 |
@@ -110,6 +112,8 @@ controller_server の速度の上限 (`speed_limit_topic`、`nav2_msgs/SpeedLimi
 | :--- | :--- |
 | `nav2_params.yaml` | Nav2 全体と AMCL |
 | `planner_smac_lattice.yaml`、`planner_navfn.yaml` | グローバルプランナ (`global_planner` で選ぶ) |
+| `speed_limit_arbiter.yaml` | 速度の上限の調停 |
+| `localization_presets/*.yaml` | AMCL と EKF の params に重ねる自己位置推定のプリセット ([doc/localization.md](./doc/localization.md#自己位置推定のプリセット)) |
 | `costmap_bag_play.yaml` | `bag_play.launch.py` のコストマップ |
 | `record_topic_list.txt` | `record_bag:=true` のときに収録するトピック |
 
@@ -117,7 +121,7 @@ controller_server の速度の上限 (`speed_limit_topic`、`nav2_msgs/SpeedLimi
 
 ```bash
 make navigation                               # 自己位置推定 + Nav2 + ウェイポイントシーケンサ
-make navigation OPTS="localization_supervisor:=true global_planner:=smac_lattice"
+make navigation OPTS="localization_config:=observe global_planner:=smac_lattice"
 make rviz2-navigation                         # (別端末) RViz2
 ```
 
@@ -153,8 +157,10 @@ make test-cpp pkg=mg_navigation
 | ファイル | 内容 |
 | :--- | :--- |
 | [doc/localization.md](./doc/localization.md) | 自己位置推定の構成、watchdog による監視 |
+| [doc/localization_robustness.md](./doc/localization_robustness.md) | 自己位置推定のロバスト化で、何を確かめ、なぜ今の進め方にしたか (検証の記録) |
+| [doc/localization_failure_ledger.md](./doc/localization_failure_ledger.md) | 実機で起きた失敗と評価に使う事象の一覧、完了の基準 |
 | [doc/localization_target.md](./doc/localization_target.md) | 自己位置推定の最終形 (一部未実装): ノードの役割、機能 × センサ、起動、BT との受け渡し、センサ構成、例外、構成と戻すルート |
 | [doc/architecture.md](./doc/architecture.md) | Nav2 のノード、速度指令の経路、コントローラ、BT、アンカーの規則 |
 | [doc/costmap_and_collision.md](./doc/costmap_and_collision.md) | コストマップ (計画用地図の障害物の縁からの脱出を含む)、グローバルプランナ、衝突の防止 (`collision_monitor`) |
-| [doc/bt_plugins.md](./doc/bt_plugins.md) | `IsPathClear`・`IsPathBlocked`・`CommitPath`・`FindFreeStart`・`IsLocalizationHealthy` の判定とポート |
+| [doc/bt_plugins.md](./doc/bt_plugins.md) | `IsPathClear`・`IsPathBlocked`・`CommitPath`・`FindFreeStart`・`VerifyLocalization`・`IsLocalizationHealthy` の判定とポート |
 | [doc/rpp_tuning.md](./doc/rpp_tuning.md) | RPP のパラメータの意味、値の関係、調整の進め方、症状と対処 |
