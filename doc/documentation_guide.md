@@ -55,4 +55,6 @@
 ## 検査
 
 - 文書内の相対リンクとアンカー、コードや設定から `doc/*.md` を指す参照は、pytest (`tools/test/test_docs_links.py`) で実在を検査する。
-- 文書を移動・改名したら、検査が通ることを確かめる。
+- launch の引数・メッセージとサービス・イベントの名前が文書に載っていること、`doc/*.md` が README からたどれることを、pytest (`tools/test/test_docs_coverage.py`) で検査する。
+- 自作のパッケージのライセンスの宣言を、pytest (`tools/test/test_licenses.py`) で検査する。
+- 文書を移動・改名したとき、launch の引数やイベントなどを足したときは、`make test pkg=tools OPTS="-k 'docs_ or licenses'"` が通ることを確かめる。
