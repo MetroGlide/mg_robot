@@ -65,7 +65,7 @@ GPU の指定は `.env` の `USE_GPU`、または `make gazebo-simulation USE_GP
 ### モデル
 
 `models/` (ワールドが使う 3D モデル。`IGN_GAZEBO_RESOURCE_PATH` に設定される) は、Git に含まれない (`.gitignore` の対象)。`.gitkeep` だけがある。
-`scripts/download_models.sh` は、clearpath_simulator のモデル (大きい) を取得するスクリプト。ただし、`models/` が `.gitkeep` のために常に存在するので、「ディレクトリが無ければ取得する」判定が成立せず、何もしない。モデルは各自の環境で `models/` に置く。
+`scripts/download_models.sh` は、clearpath_simulator のモデル (大きい) を取得して `models/` に置く。`models/` に `.gitkeep` 以外のものが既にあれば、何もしない (取り直すときは、先に中身を消す)。
 
 ## ブリッジ (`config/bridge.yaml`)
 
