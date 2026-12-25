@@ -1,6 +1,6 @@
 ##@ テスト (単体テスト・UI 検査・シナリオテスト)
 
-.PHONY: test ui-lint ui-test \
+.PHONY: test test-cpp ui-lint ui-test \
         scenario-test scenario-test-all scenario-test-attach scenario-validate scenario-env scenario-env-stop scenario-plot \
         waypoint-validate
 
@@ -14,6 +14,17 @@ test: ## pytest を実行 [pkg=<パッケージ> OPTS]
 	  "cd /app && \
 	   PYTHONPATH=\$$(find /app -maxdepth 1 -mindepth 1 -type d | tr '\n' ':')\$$(find /app -mindepth 3 -maxdepth 3 -name package.xml -printf '%h:') \
 	   python3 -m pytest $(if $(pkg),$(pkg)/test/,) -v $(OPTS)"
+
+# develop コンテナで C++ の gtest を colcon test で実行する。イメージのビルド結果に、対象のパッケージだけを
+# ビルドし直して重ねる (コンテナは --rm なので、ビルドし直した結果は残らない)。
+#   pkg=<パッケージ>  対象のパッケージ (パッケージ名。空白区切りで複数。省略時は gtest のあるパッケージすべて)
+_cpp_test_pkgs = $(or $(pkg),mg_drivers mg_navigation mg_utils slam_gnss_2d)
+test-cpp: ## C++ の gtest を実行 [pkg=<パッケージ>]
+	$(COMPOSE) run --rm --no-deps develop bash -c \
+	  "source /opt/ros/humble/setup.bash && cd /root/ros2_ws && \
+	   colcon build --symlink-install --packages-select $(_cpp_test_pkgs) --cmake-args -DCMAKE_BUILD_TYPE=Release && \
+	   colcon test --packages-select $(_cpp_test_pkgs) --ctest-args -R '^test_' && \
+	   colcon test-result --verbose"
 
 # ウェイポイントのファイルを走行前に検証する (形式、アクション、load_map の地図)。誤りがあれば失敗する。
 #   WAYPOINT=<yaml>  検証するファイル (コンテナ内のパス。省略時は .env の WAYPOINT_PATH)
@@ -75,14 +86,18 @@ scenario-test: ## シナリオを 1 本実行 [SCENARIO=<名前> GUI PROFILE ROB
 #   REPEAT=N         繰り返し回数
 #   EXAMPLES=1       examples/ も含める
 #   KNOWN=1          known_issue タグ (既知の問題で失敗するシナリオ) も含める (既定は除外)
+#   MEASURE=1        measurement タグ (合否ではなく値を残す測定) も含める。TAGS を指定したときは指定のタグで選ぶので常に含める
 #   GUI=1 / PROFILE=<名前> / ROBOT=<実機PCのIP>  scenario-test と同じ
 #   SHARDS=N         N 本に分けて並列に実行する。結果は同じディレクトリにまとめ、進み具合と junit は分け札ごと
 #                    (progress_<I>of<N>.json)。ROS_DOMAIN_ID と Gazebo の区画を分けて隔離する。ROBOT・GUI とは使えない。
 #                    始める前に資源を確かめ、足りなければ始めない (1 本あたり CPU 5 コア・メモリ 2 GB を見込み、
 #                    今の負荷の平均と合わせて CPU の 7 割、空きのメモリから余裕 4 GB を残す。負荷で時間がずれると
 #                    結果が変わるため)。並列の計測の間は、ビルドや重いテストを同時に流さない
-_run_all_args = run-all $(_scenario_dir)/regression $(if $(EXAMPLES),$(_scenario_dir)/examples) $(_remote_arg) $(if $(KNOWN),,--exclude-tags known_issue) $(if $(filter smoke,$(TIER)),--tags smoke) $(if $(TAGS),--tags $(TAGS)) $(if $(REPEAT),--repeat $(REPEAT)) $(if $(GUI),--gui) $(if $(PROFILE),--profile $(PROFILE))
-scenario-test-all: ## 回帰テストを一括実行 [TIER TAGS REPEAT EXAMPLES KNOWN GUI PROFILE ROBOT SHARDS LOCALIZATION_CONFIG LOCALIZATION_MONITOR LOCALIZATION_PRESET LOCALIZATION_PROFILE LOCALIZATION_GATE]
+_comma := ,
+_space := $(subst ,, )
+_exclude_tags = $(subst $(_space),$(_comma),$(strip $(if $(KNOWN),,known_issue) $(if $(MEASURE)$(TAGS),,measurement)))
+_run_all_args = run-all $(_scenario_dir)/regression $(if $(EXAMPLES),$(_scenario_dir)/examples) $(_remote_arg) $(if $(_exclude_tags),--exclude-tags $(_exclude_tags)) $(if $(filter smoke,$(TIER)),--tags smoke) $(if $(TAGS),--tags $(TAGS)) $(if $(REPEAT),--repeat $(REPEAT)) $(if $(GUI),--gui) $(if $(PROFILE),--profile $(PROFILE))
+scenario-test-all: ## 回帰テストを一括実行 [TIER TAGS REPEAT EXAMPLES KNOWN MEASURE GUI PROFILE ROBOT SHARDS LOCALIZATION_CONFIG LOCALIZATION_MONITOR LOCALIZATION_PRESET LOCALIZATION_PROFILE LOCALIZATION_GATE]
 ifeq ($(SHARDS),)
 	$(_scenario_run)="$(_run_all_args) $(_scenario_results)" scenario-test
 else

@@ -8,7 +8,7 @@
 #
 # 例:
 #   tools/scripts/measure_snapshot.sh HEAD -- build svc=scenario-test
-#   tools/scripts/measure_snapshot.sh HEAD -- scenario-test-all TAGS=anomaly KNOWN=1 REPEAT=3 SHARDS=3
+#   tools/scripts/measure_snapshot.sh HEAD -- scenario-test-all TAGS=anomaly REPEAT=3 SHARDS=3
 #
 # 書き出し先は <MEASURE_ROOT>/<コミットの短い名前> (MEASURE_ROOT の既定はリポジトリの隣の mg_robot_measure)。
 # 同じコミットの書き出しがあれば使い回す。.env はリポジトリのものを写す。

@@ -1,5 +1,5 @@
 version: "2.0"
-name: waypoints_file_with_events
+name: example_waypoints_file
 description: >
   waypoint ファイル (組み込みの poses 形式) のゴールを NavigateToPose で順に直接走行する例。
   waypoint の index ごとに障害物の配置・除去を行う。

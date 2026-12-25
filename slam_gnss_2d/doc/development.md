@@ -87,15 +87,14 @@ make shell              # コンテナの bash
 
 ## テスト
 
-C++ の gtest (`slam_gnss_2d/test/`、16 本)。ルートの `make test` には含まれない。
+C++ の gtest (`slam_gnss_2d/test/`、16 本)。ルートの `make test` (Python) には含まれず、`make test-cpp` で実行する。
 
 ```bash
 # 単体の環境
 cd slam_gnss_2d && make test
 
 # ルートの develop コンテナ
-make shell-develop
-cd /root/ros2_ws && colcon build --packages-select slam_gnss_2d --cmake-args -DBUILD_TESTING=ON && colcon test --packages-select slam_gnss_2d && colcon test-result --all
+make test-cpp pkg=slam_gnss_2d
 ```
 
 主なテスト: アンカー、デスキュー、幾何、ICP・NDT・CSM のマッチャー、ループクロージャ、iSAM2、カウンティングレンダラー、ナビゲーションブリッジのコア、地図の保存、時系列。

@@ -51,11 +51,18 @@ def test_mg_types_are_registered():
 def test_scenario_names_are_unique_and_match_file_names():
     names = [yaml.safe_load(p.read_text())["name"] for p in _scenario_files()]
     assert len(names) == len(set(names))
+    for path, name in zip(_scenario_files(), names):
+        assert name == path.stem, f"{path.name}: name is {name}"
 
 
-def test_regression_scenarios_have_a_tier_and_category_tag():
+# 層は smoke タグの有無で決まり (smoke 以外は full 層)、一括実行から外すタグは別にある
+_NON_CATEGORY_TAGS = {"smoke", "known_issue", "measurement"}
+
+
+def test_regression_scenarios_have_a_category_tag():
     for path in _scenario_files():
         if "regression" not in path.parts:
             continue
-        tags = yaml.safe_load(path.read_text()).get("tags", [])
-        assert len(tags) >= 2, f"{path.name}: add a category tag besides the tier tag"
+        tags = set(yaml.safe_load(path.read_text()).get("tags", []))
+        assert tags - _NON_CATEGORY_TAGS, f"{path.name}: add a category tag"
+        assert "full" not in tags, f"{path.name}: the full tier is every scenario without smoke"

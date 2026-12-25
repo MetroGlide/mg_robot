@@ -148,7 +148,7 @@ ros2 service call /slam_gnss_2d/save_slam_map slam_gnss_2d_msgs/srv/SaveSlamMap 
 
 ## テスト
 
-C++ の gtest が 16 本 ([doc/development.md](./doc/development.md#テスト))。ルートの `make test` には含まれない。
+C++ の gtest が 16 本 ([doc/development.md](./doc/development.md#テスト))。ルートの `make test-cpp` で実行する。
 
 ## 依存
 

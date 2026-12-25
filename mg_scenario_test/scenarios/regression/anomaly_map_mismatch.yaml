@@ -2,11 +2,11 @@ version: "2.0"
 name: anomaly_map_mismatch
 description: >
   異常パターン 3 (測位用の地図と現場の形の食い違い)。測位用の地図だけ東側の棚の列と壁を西へずらし
-  (localization_map_shift と同じ地図。計画用の地図と世界は元のまま)、基準の GNSS で 1 周する。
+  (計画用の地図と世界は元のまま)、基準の GNSS で 1 周する。
   対照は anomaly_baseline。構成は LOCALIZATION_CONFIG で選ぶ。
 profile: mg01
 world: warehouse
-tags: [localization, anomaly, mg_sequencer, known_issue]
+tags: [localization, anomaly, mg_sequencer, measurement]
 timeout: 600
 
 record_topics: [/sim_scenario_test/entity_poses, /amcl_pose_origin, /odom/gps, /ekf_global_odom, /odom, /localization/status, /cmd_vel, /initialpose, /rosout]

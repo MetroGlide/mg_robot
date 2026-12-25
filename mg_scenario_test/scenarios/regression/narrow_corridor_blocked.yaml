@@ -5,7 +5,7 @@ description: >
   ロボットは回廊へ入らず、壁の外側を迂回してゴールへ到達し、壁に接触しない (通れない隙間へ経路を引いて詰まらない)。
 profile: mg01
 world: warehouse
-tags: [full, static_obstacle, narrow_corridor, nav2_goals]
+tags: [static_obstacle, narrow_corridor, nav2_goals]
 
 obstacles:
   wall_left:

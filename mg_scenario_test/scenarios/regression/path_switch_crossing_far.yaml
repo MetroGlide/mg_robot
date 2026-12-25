@@ -8,7 +8,7 @@ description: >
 profile: mg01
 world: warehouse
 # 歩行者は set_pose で動かすので物理的に押し返されず、ロボットを通り抜ける (dynamic_avoid と同じ)
-tags: [dynamic_obstacle, path_switch, nav2_goals]
+tags: [dynamic_obstacle, path_switch, nav2_goals, measurement]
 seed: 1
 
 record_topics: [/sim_scenario_test/entity_poses, /navigation/committed_path, /plan, /cmd_vel, /odom, /rosout]

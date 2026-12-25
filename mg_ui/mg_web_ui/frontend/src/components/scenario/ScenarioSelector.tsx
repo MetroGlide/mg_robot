@@ -5,10 +5,13 @@ import {
   collectGroups,
   collectTags,
   filterScenarios,
+  REGRESSION_GROUP,
+  type ScenarioTier,
+  tierScenarios,
 } from "../../utils/scenarioTest";
 
-/** 回帰テストの区分を表すタグ(ショートカットボタンの対象) */
-const TIER_TAGS = ["smoke", "full"];
+/** 回帰テストの層(ショートカットボタンの対象) */
+const TIERS: ScenarioTier[] = ["smoke", "full"];
 
 interface ScenarioSelectorProps {
   scenarios: readonly ScenarioInfo[];
@@ -27,7 +30,7 @@ export default function ScenarioSelector({
 }: ScenarioSelectorProps) {
   const [group, setGroup] = useState("");
   const [tag, setTag] = useState("");
-  const [showKnownIssues, setShowKnownIssues] = useState(false);
+  const [showExcluded, setShowExcluded] = useState(false);
   const [showDescriptions, setShowDescriptions] = useOpsValue<boolean>(
     "scenario.showDescriptions",
     true,
@@ -36,8 +39,8 @@ export default function ScenarioSelector({
   const groups = useMemo(() => collectGroups(scenarios), [scenarios]);
   const tags = useMemo(() => collectTags(scenarios), [scenarios]);
   const visible = useMemo(
-    () => filterScenarios(scenarios, { group, tag, showKnownIssues }),
-    [scenarios, group, tag, showKnownIssues],
+    () => filterScenarios(scenarios, { group, tag, showExcluded }),
+    [scenarios, group, tag, showExcluded],
   );
 
   const toggle = (name: string) => {
@@ -56,20 +59,12 @@ export default function ScenarioSelector({
     setExpanded(next);
   };
 
-  // タグで絞り込み、known_issue を除いた該当シナリオだけを選択する(それまでの選択は置き換える)
-  const selectTier = (tierTag: string) => {
-    setGroup("");
-    setTag(tierTag);
-    setShowKnownIssues(false);
-    onChange(
-      new Set(
-        filterScenarios(scenarios, {
-          group: "",
-          tag: tierTag,
-          showKnownIssues: false,
-        }).map((s) => s.name),
-      ),
-    );
+  // make scenario-test-all の TIER と同じシナリオだけを選択する(それまでの選択は置き換える)
+  const selectTier = (tier: ScenarioTier) => {
+    setGroup(REGRESSION_GROUP);
+    setTag(tier === "smoke" ? "smoke" : "");
+    setShowExcluded(false);
+    onChange(new Set(tierScenarios(scenarios, tier).map((s) => s.name)));
   };
 
   const selectVisible = () => {
@@ -109,10 +104,10 @@ export default function ScenarioSelector({
         <label className="flex items-center gap-1 text-xs text-content select-none">
           <input
             type="checkbox"
-            checked={showKnownIssues}
-            onChange={(e) => setShowKnownIssues(e.target.checked)}
+            checked={showExcluded}
+            onChange={(e) => setShowExcluded(e.target.checked)}
           />
-          known_issue も表示
+          known_issue・measurement も表示
         </label>
         <label className="flex items-center gap-1 text-xs text-content select-none">
           <input
@@ -126,13 +121,13 @@ export default function ScenarioSelector({
 
       <div className="flex items-center gap-2 text-xs">
         <span className="text-muted">ショートカット:</span>
-        {TIER_TAGS.map((t) => (
+        {TIERS.map((t) => (
           <button
             key={t}
             type="button"
             onClick={() => selectTier(t)}
-            disabled={disabled || !tags.includes(t)}
-            title={`${t} タグで絞り込み、該当するシナリオだけを選択する(known_issue は除く)`}
+            disabled={disabled || tierScenarios(scenarios, t).length === 0}
+            title={`回帰テストの ${t} 層のシナリオだけを選択する(known_issue・measurement は除く。make scenario-test-all TIER=${t} と同じ)`}
             className="rounded bg-surface-sunken px-2 py-0.5 font-semibold text-accent hover:opacity-80 disabled:opacity-50"
           >
             {t} を選択

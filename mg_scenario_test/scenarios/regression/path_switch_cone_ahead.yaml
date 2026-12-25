@@ -7,7 +7,7 @@ description: >
   bt_navigator のイベント evt=nav.path_switch_*) から数える。
 profile: mg01
 world: warehouse
-tags: [static_obstacle, path_switch, nav2_goals]
+tags: [static_obstacle, path_switch, nav2_goals, measurement]
 
 record_topics: [/sim_scenario_test/entity_poses, /navigation/committed_path, /plan, /cmd_vel, /odom, /rosout]
 

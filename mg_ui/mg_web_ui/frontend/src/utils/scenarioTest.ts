@@ -11,13 +11,26 @@ export const GAZEBO_SERVICE = "gazebo-simulation";
 
 /** 既知の問題で失敗するシナリオに付けるタグ(Makefile では既定で除外している) */
 export const KNOWN_ISSUE_TAG = "known_issue";
+/** 合否ではなく値を残す測定用のシナリオに付けるタグ(Makefile ではタグを指定しないとき除外している) */
+export const MEASUREMENT_TAG = "measurement";
+/** 回帰テストのグループ(scenarios/ の下のディレクトリ名) */
+export const REGRESSION_GROUP = "regression";
+
+/** 回帰テストの層。smoke は smoke タグのもの、full は回帰テストの全件 */
+export type ScenarioTier = "smoke" | "full";
 
 export interface ScenarioFilter {
   /** "" ならすべてのグループ */
   group: string;
   /** "" ならタグで絞り込まない */
   tag: string;
-  showKnownIssues: boolean;
+  /** known_issue と、タグで絞り込まないときの measurement も表示する */
+  showExcluded: boolean;
+}
+
+function isExcluded(s: ScenarioInfo, tag: string): boolean {
+  if (s.tags.includes(KNOWN_ISSUE_TAG)) return true;
+  return !tag && s.tags.includes(MEASUREMENT_TAG);
 }
 
 export function filterScenarios(
@@ -28,8 +41,20 @@ export function filterScenarios(
     (s) =>
       (!filter.group || s.group === filter.group) &&
       (!filter.tag || s.tags.includes(filter.tag)) &&
-      (filter.showKnownIssues || !s.tags.includes(KNOWN_ISSUE_TAG)),
+      (filter.showExcluded || !isExcluded(s, filter.tag)),
   );
+}
+
+/** make scenario-test-all の TIER と同じ選び方で、層のシナリオを選ぶ */
+export function tierScenarios(
+  scenarios: readonly ScenarioInfo[],
+  tier: ScenarioTier,
+): ScenarioInfo[] {
+  return filterScenarios(scenarios, {
+    group: REGRESSION_GROUP,
+    tag: tier === "smoke" ? "smoke" : "",
+    showExcluded: false,
+  });
 }
 
 export function collectGroups(scenarios: readonly ScenarioInfo[]): string[] {

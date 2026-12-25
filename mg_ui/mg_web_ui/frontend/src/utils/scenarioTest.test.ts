@@ -16,6 +16,7 @@ import {
   runPhase,
   segmentsFromCounts,
   segmentsFromEntries,
+  tierScenarios,
 } from "./scenarioTest";
 
 function scenario(name: string, group: string, tags: string[]): ScenarioInfo {
@@ -24,8 +25,10 @@ function scenario(name: string, group: string, tags: string[]): ScenarioInfo {
 
 const SCENARIOS = [
   scenario("a", "regression", ["smoke", "nav2_goals"]),
-  scenario("b", "regression", ["full", "known_issue"]),
+  scenario("b", "regression", ["localization", "known_issue"]),
   scenario("c", "examples", ["example", "smoke"]),
+  scenario("d", "regression", ["anomaly", "measurement"]),
+  scenario("e", "regression", ["recovery"]),
 ];
 
 function entry(status: ProgressEntry["status"]): ProgressEntry {
@@ -41,23 +44,43 @@ function entry(status: ProgressEntry["status"]): ProgressEntry {
 }
 
 describe("filterScenarios", () => {
-  it("hides known issues unless requested", () => {
-    const all = { group: "", tag: "", showKnownIssues: false };
+  it("hides known issues and measurements unless requested", () => {
+    const all = { group: "", tag: "", showExcluded: false };
     expect(filterScenarios(SCENARIOS, all).map((s) => s.name)).toEqual([
       "a",
       "c",
+      "e",
     ]);
     expect(
-      filterScenarios(SCENARIOS, { ...all, showKnownIssues: true }).map(
+      filterScenarios(SCENARIOS, { ...all, showExcluded: true }).map(
         (s) => s.name,
       ),
-    ).toEqual(["a", "b", "c"]);
+    ).toEqual(["a", "b", "c", "d", "e"]);
+  });
+
+  it("shows measurements when filtered by a tag", () => {
+    const filter = { group: "", tag: "anomaly", showExcluded: false };
+    expect(filterScenarios(SCENARIOS, filter).map((s) => s.name)).toEqual([
+      "d",
+    ]);
   });
 
   it("filters by group and tag", () => {
-    const filter = { group: "regression", tag: "smoke", showKnownIssues: true };
+    const filter = { group: "regression", tag: "smoke", showExcluded: true };
     expect(filterScenarios(SCENARIOS, filter).map((s) => s.name)).toEqual([
       "a",
+    ]);
+  });
+});
+
+describe("tierScenarios", () => {
+  it("selects the same scenarios as make scenario-test-all TIER", () => {
+    expect(tierScenarios(SCENARIOS, "smoke").map((s) => s.name)).toEqual([
+      "a",
+    ]);
+    expect(tierScenarios(SCENARIOS, "full").map((s) => s.name)).toEqual([
+      "a",
+      "e",
     ]);
   });
 });
@@ -66,10 +89,13 @@ describe("collect", () => {
   it("lists groups in order and tags sorted", () => {
     expect(collectGroups(SCENARIOS)).toEqual(["regression", "examples"]);
     expect(collectTags(SCENARIOS)).toEqual([
+      "anomaly",
       "example",
-      "full",
       "known_issue",
+      "localization",
+      "measurement",
       "nav2_goals",
+      "recovery",
       "smoke",
     ]);
   });

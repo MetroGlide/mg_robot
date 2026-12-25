@@ -1,11 +1,11 @@
 version: "2.0"
-name: inline_goals_obstacle_avoidance
+name: example_inline_goals
 description: >
   インラインで定義した 2 つのゴールへ順に走行する例。静的障害物を事前配置し、
   走行中に人をロボット前方へ出現させて回避できることを確認する。
 profile: mg01
 world: warehouse
-tags: [example, nav2_goals, smoke]
+tags: [example, nav2_goals]
 
 # 障害物の名前付き定義 (action から参照する)。
 # 大きなメッシュのモデルはソフトウェアレンダリング環境で RTF を大きく下げるため、

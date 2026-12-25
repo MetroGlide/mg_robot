@@ -6,7 +6,7 @@ description: >
   区間内に 4 秒以上の連続した停止があることで、一時停止が効いたことを確認する。
 profile: mg01
 world: warehouse
-tags: [full, mg_sequencer, pause]
+tags: [mg_sequencer, pause]
 
 stack_args:
   waypoints_load_path: "pkg://mg_scenario_test/scenarios/data/through_waypoints.yaml"
