@@ -45,7 +45,7 @@
 - README の行数は、超えたら分割を検討する目安 (100〜150 行)。分割の基準は、主題が複数あるかどうか。
 - 小さいパッケージは README だけでよい。`mg_ui` はサブパッケージごとに `doc/` を持てる。
 - パッケージ内に `AGENTS.md` を新設しない。開発ルールは README か `doc/` に書く。
-- `nav2_pkg` と `geometry2_pkg` は上流の取り込みなので、文書も変更しない (他の文書からのリンク先が変わるときの追従を除く)。
+- `nav2_pkg` と `geometry2_pkg` は上流の取り込みなので、文書も変更しない (他の文書からのリンク先が変わるときの追従と、ライセンス上の変更の表示を除く)。
 
 ## 寿命
 
@@ -55,4 +55,6 @@
 ## 検査
 
 - 文書内の相対リンクとアンカー、コードや設定から `doc/*.md` を指す参照は、pytest (`tools/test/test_docs_links.py`) で実在を検査する。
-- 文書を移動・改名したら、検査が通ることを確かめる。
+- launch の引数・メッセージとサービス・イベントの名前が文書に載っていること、`doc/*.md` が README からたどれることを、pytest (`tools/test/test_docs_coverage.py`) で検査する。
+- 自作のパッケージのライセンスの宣言を、pytest (`tools/test/test_licenses.py`) で検査する。
+- 文書を移動・改名したとき、launch の引数やイベントなどを足したときは、`make test pkg=tools OPTS="-k 'docs_ or licenses'"` が通ることを確かめる。

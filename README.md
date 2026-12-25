@@ -31,6 +31,7 @@ GNSS を使った地図作成 (SLAM)、地図上での自己位置推定、ウ�
 - Gazebo を GPU で動かす場合は、Nvidia Container Toolkit (Nvidia) または ROCm 対応のデバイス (AMD)
 
 ローカルに ROS 2 環境は不要。ビルド・実行・テストはすべてコンテナ内で行う。
+Docker の導入からの手順と、変更を反映する方法は [doc/setup.md](./doc/setup.md)。
 
 ## クイックスタート
 
@@ -40,11 +41,12 @@ Gazebo のシミュレーションで、ナビゲーションを動かすまで�
 cp .env.example .env            # 必要に応じて編集する (USE_GPU など)
 make build-sim                  # イメージをビルド (初回は時間がかかる)
 make xhost                      # GUI を使うとき
-make gazebo-simulation          # 端末 1: シミュレータ
-make navigation                 # 端末 2: 自己位置推定 + Nav2 + ウェイポイントシーケンサ
+make scenario-env GUI=1         # シミュレータとナビゲーションを、シミュレータ用の地図で起動する
+make scenario-env-stop          # 止めるとき
 ```
 
-別の端末で、`make rviz2-navigation` (RViz2) や `make ui-all` (Web UI。`http://localhost:8080`) を起動して確認する。
+起動したら、`make rviz2-navigation` (RViz2) や `make ui-all` (Web UI。`http://localhost:8080`) を起動して確認する。
+シミュレータとナビゲーションを別々に起動する方法は [mg_simulation](./mg_simulation/README.md#使い方)。
 実機で動かすときは、`make build-robot` でビルドし、`.env` で `SIMULATION=false` にする ([doc/operation.md](./doc/operation.md))。
 
 ## 使い方
@@ -68,7 +70,7 @@ make shell-develop              # コンテナの bash に入る
 make test                       # 全パッケージの pytest
 make test pkg=mg_navigation     # 特定のパッケージ
 make ui-lint && make ui-test    # Web UI の型チェック・lint・テスト
-make scenario-test-all TIER=smoke   # シミュレータでの回帰テスト (変更のたびに実行)
+make scenario-test-all TIER=smoke   # シミュレータでの回帰テスト (実装を変えたあとの確認)
 ```
 
 - コーディング規約: Python は PEP 8、C++ は Google C++ Style Guide。
@@ -108,10 +110,17 @@ make scenario-test-all TIER=smoke   # シミュレータでの回帰テスト (�
 | ドキュメント | 内容 |
 | :--- | :--- |
 | [doc/system_architecture.md](./doc/system_architecture.md) | ノードの接続、launch の階層、TF、センサ、ポート |
-| [doc/operation.md](./doc/operation.md) | 地図作成から走行、解析までの運用手順 |
+| [doc/setup.md](./doc/setup.md) | 新しい PC の準備、変更を反映する方法 |
+| [doc/operation.md](./doc/operation.md) | 地図作成から走行、解析までの運用手順、停止と終了、うまく動かないとき |
 | [doc/commands.md](./doc/commands.md) | make ターゲットと compose サービスの一覧 |
+| [doc/monitoring.md](./doc/monitoring.md) | 状態監視 (診断) とイベントログの規約 |
 | [doc/environment.md](./doc/environment.md) | `.env` の変数、地図の指定、データの置き場 |
 | [doc/docker.md](./doc/docker.md) | Docker イメージの構成、ビルド、GPU |
 | [doc/documentation_guide.md](./doc/documentation_guide.md) | 文書の種類、値を書かない規約、置き場所 |
 
 各パッケージの README から、そのパッケージの `doc/` へたどれる。
+
+## ライセンス
+
+[Apache License 2.0](./LICENSE)。Copyright 2021-2026 MetroGlide contributors。
+取り込んだ第三者のソフトウェアと、それを元にしたファイルのライセンスは [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)。

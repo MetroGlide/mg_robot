@@ -83,8 +83,8 @@ SLAM のパラメータは `slam_gnss_2d/params/slam_gnss_2d.yaml` (ノード名
 
 | グループ | 内容 |
 | :--- | :--- |
-| `multi_start.*` | `multi_start_*` のとき。回転グリッド: `angular_search_window_deg` 20、`angular_step_deg` 2.5、直進 0 度と前回の角速度の仮説 |
-| `icp.*` | `icp`、`coarse_to_fine` の細かい段。`max_iterations` 100、`max_correspondence_dist` 1.0、`robust_kernel` `huber` (`robust_kernel_scale` 0.15)、`motion_prior_weight_x/y/yaw` 10 / 500 / 0 (差動二輪の横すべりを防ぐ) |
+| `multi_start.*` | `multi_start_*` のとき。回転グリッド: `angular_search_window_deg` 20、`angular_step_deg` 2.5、直進 0 度の仮説 (`enable_straight_hypothesis`) と、前回の角速度の仮説 (`enable_const_vel_hypothesis`) |
+| `icp.*` | `icp`、`coarse_to_fine` の細かい段。反復の上限 `max_iterations`、収束とみなす並進・回転の変化 `tolerance_trans` [m]・`tolerance_rot` [rad]、対応点を探す距離 `max_correspondence_dist` [m]、外れ値の扱い `robust_kernel`・`robust_kernel_scale`、オドメトリの予測から離れることへの重み `motion_prior_weight_x` (前後)・`motion_prior_weight_y` (横。大きいほど、差動二輪では起きない横すべりを許さない)・`motion_prior_weight_yaw` (向き。0 で使わない) |
 | `ndt.*` | `ndt`、`coarse_to_fine` の粗い段。`cell_size` 1.0、`cell_sizes` [1.0, 0.5]、`use_bilinear` |
 | `csm.*` | 単体の `csm`。`linear_search_window` 1.0、`angular_search_window` 0.5、`linear_step` 0.05、`angular_step` 0.02 |
 | `local_map.*` | `scan_to_local_map` のとき。`window` (直近のノード数)、`radius` [m] |
@@ -170,6 +170,7 @@ SLAM のパラメータは `slam_gnss_2d/params/slam_gnss_2d.yaml` (ノード名
 | `slam_gnss_2d_offline_node` | `offline_step_hz` | オフラインの処理速度 [Hz] (0 以下で最大の速度) |
 | `reoptimize_node` | `enable_re_scan_matching` | 逐次エッジの再マッチング |
 |  | `enable_new_loop_search` | 新しいループの探索 |
+|  | `multi_guess_shift_m`・`multi_guess_shift_deg` | 再マッチングの初期値を、元の値の周りにこれだけずらしたものも試し、最も合うものを採る。0 なら元の値だけ |
 |  | `scan_matching.type` ほか | オフライン専用の高精度の設定 (NDT の `cell_sizes` [0.5, 0.2]、ICP の `max_iterations` 500 など) |
 |  | `loop_closure.search_radius` | オンラインより広い探索 |
 |  | `trajectory_noise_filter.enabled` |  |

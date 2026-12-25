@@ -108,14 +108,14 @@ evt=<domain>.<event> key=value key="空白を含む値" ...
 
 | ドメイン | イベント名 |
 | :--- | :--- |
-| `sequencer` | `state_changed`、`run_started`、`run_finished`、`paused`、`resumed`、`waypoint_reached`、`manual_goal_finished`、`trigger_accepted`、`trigger_rejected`、`activity_changed` (「いまの活動」の code の変化と、リカバリーの段階の変化。Web UI の活動の履歴の源。[mg_waypoint_navigation/doc/architecture.md](../mg_waypoint_navigation/doc/architecture.md#いまの活動-activity)) |
+| `sequencer` | `state_changed`、`run_started`、`run_finished`、`paused`、`resumed`、`waypoint_reached`、`manual_goal_finished`、`trigger_accepted`、`trigger_rejected`、`navigation_mode_changed`、`speed_limit_changed`、`distance_reset`、`activity_changed` (「いまの活動」の code の変化と、リカバリーの段階の変化。Web UI の活動の履歴の源。[mg_waypoint_navigation/doc/architecture.md](../mg_waypoint_navigation/doc/architecture.md#いまの活動-activity)) |
 | `mmi` | `switch_pressed`、`switch_ignored` (ポートを開いた直後なので捨てた)、`trigger_result`、`trigger_failed` (サービスに届かない)、`stop_result`、`stop_failed` (停止のサービスに届かない) |
-| `action` | `started`、`succeeded`、`failed` |
-| `nav` | `goal_sent`、`goal_result`、`path_switch_held`、`path_switch_resolved` (定期の再計画で、別のルートへの切り替えを保留した・保留が終わった。[mg_navigation/doc/bt_plugins.md](../mg_navigation/doc/bt_plugins.md#commitpath))、`keepout_escape` (計画用地図の障害物の縁に入った時点の判定と、縁の帯を下げ始めた・やめた。[mg_navigation/doc/costmap_and_collision.md](../mg_navigation/doc/costmap_and_collision.md#計画用地図の障害物の縁からの脱出-keepout_escape_layer)) |
+| `action` | `started`、`succeeded`、`failed`、`reseed_without_gnss` (GNSS が届かないまま AMCL を撒き直した) |
+| `nav` | `goal_sent`、`goal_result`、`through_plan_missing` (通過点の判定に使う経路が届かない)、`speed_limit_changed` (調停した速度の上限)、`detour_rejected`、`detour_accepted` (長すぎる経路の候補を棄却した・採用に戻った)、`path_switch_held`、`path_switch_resolved` (定期の再計画で、別のルートへの切り替えを保留した・保留が終わった。[mg_navigation/doc/bt_plugins.md](../mg_navigation/doc/bt_plugins.md#commitpath))、`keepout_escape` (計画用地図の障害物の縁に入った時点の判定と、縁の帯を下げ始めた・やめた。[mg_navigation/doc/costmap_and_collision.md](../mg_navigation/doc/costmap_and_collision.md#計画用地図の障害物の縁からの脱出-keepout_escape_layer)) |
 | `driver` | `connected`、`disconnected`、`reconnect_attempt`、`estop_changed` |
-| `watchdog` | `stale`、`recovered`、`restart_requested`、`restart_failed`、`pause_changed` |
-| `localization` | `state_changed`、`check_changed`、`residual_changed`、`recovery_candidate`、`reinit_requested`、`reinit_skipped`、`reinit_result`、`external_reinit`、`map_changed`、`lethal`、`profile_changed` |
-| `gnss` | `fix_changed` (測位の種類の変化。`from`、`to`、`h_acc_m`) |
+| `watchdog` | `stale`、`recovered`、`restart_requested`、`restart_failed`、`pause_changed`、`pause_exempt_changed` (一時停止の対象から外すソースが変わった) |
+| `localization` | `state_changed`、`check_changed`、`residual_changed`、`recovery_candidate`、`reinit_requested`、`reinit_skipped`、`reinit_result`、`external_reinit`、`map_changed`、`lethal`、`profile_changed`、`sensor_set_changed`、`observe_requested`、`gnss_released`、`estimator_suspended`、`estimator_resumed` (以上、自己位置監視)、`initial_pose_verified`、`initial_pose_external`、`initial_pose_external_checked` ([GNSS による初期化](../mg_localization_supervisor/README.md#gnss_amcl_initializer_node))。AMCL 検証ゲートのイベントは [motion_gate.md](../localization_supervisor/doc/motion_gate.md#診断とイベント) |
+| `gnss` | `fix_changed` (測位の種類の変化)、`adoption_changed`、`motion_rejected`、`motion_resumed`、`primary_changed` (GNSS ブリッジ。[nav_bridge.md](../slam_gnss_2d/doc/nav_bridge.md)) |
 | `gate` | `changed` |
 | `health` | `level_changed` (診断のレベルの変化。中継ノードだけが出す) |
 | `node` | `started` |

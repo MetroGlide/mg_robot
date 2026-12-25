@@ -15,5 +15,7 @@
 | 型 | 内容 | 提供元 |
 | :--- | :--- | :--- |
 | `SetProfile` | 自己位置監視のプロファイルを切り替える (空は基本設定) | `localization_supervisor_node` (`~/set_profile`) |
+| `RequestVerify` | 今の自己位置を地図照合で 1 回確かめるよう求める。結果は `LocalizationStatus` の `verify_id`・`verify_result` に出る ([検証要求](../doc/motion_gate.md#検証要求)) | `localization_supervisor_node` (`~/request_verify`) |
+| `ReseedEstimator` | 推定器だけを、融合の結果の姿勢の周りに指定の広さで撒き直す ([撒き直して戻す](../doc/motion_gate.md#撒き直して戻す)) | `localization_supervisor_node` (`~/reseed_estimator`) |
 
 各フィールドの意味は `.msg`・`.srv` ファイルのコメントを参照。

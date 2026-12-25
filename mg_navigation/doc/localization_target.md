@@ -14,7 +14,7 @@
 
 | ノード | 最終形での役割 | 状況 |
 | :--- | :--- | :--- |
-| `localization_supervisor_node` | AMCL 検証ゲート・照合・判定・復旧・未初期化の処理をまとめて持つ。姿勢補正 (`/initialpose`・`/set_pose`) を自動で出すのは、このノードだけ | 実装済み (`localization_gate:=true` のとき。既定は AMCL 検証ゲートなし) |
+| `localization_supervisor_node` | AMCL 検証ゲート・照合・判定・復旧・未初期化の処理をまとめて持つ。姿勢補正 (`/initialpose`・`/set_pose`) を自動で出すのは、このノードだけ | 実装済み (`localization_gate:=true` のとき。既定の構成 `supervised` に入っている) |
 | `motion_gate_node` | 自己位置監視に統合した後に消す | 実装済み (消した) |
 | `gnss_amcl_initializer_node` | GNSS の周りを向きの全周で照合する部分は、自己位置監視の未初期化の処理の候補の部品にする。ノードとしては消す | 一部 (照合は枠組みの部品 `core/initial_search.py` にし、自己位置監視の AMCL 検証ゲートが使う。AMCL 検証ゲートがあるときはノードを起動しない。構成 `legacy` では使う) |
 | `amcl_watchdog_node` | 構成 `legacy` だけで使う | 実装済み |
