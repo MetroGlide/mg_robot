@@ -120,7 +120,7 @@ Gazebo とナビゲーションを起動して合否を判定する。詳細は 
 | :--- | :--- |
 | `make build-robot` | 実機向け: `slam`・`develop`・`web-ui` のイメージ。`log-collector` のイメージも取得する |
 | `make build-robot-no-cache` | 同上、キャッシュ無効 |
-| `make build-sim` | 上記 + `gazebo-simulation` |
+| `make build-sim` | `slam`・`develop`・`web-ui` と `gazebo-simulation` のイメージ (`log-collector` は取得しない) |
 | `make build svc=<名前>` | 指定したサービスのイメージ |
 | `make build-no-cache svc=<名前>` | 同上、キャッシュ無効 |
 

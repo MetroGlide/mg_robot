@@ -19,10 +19,17 @@ cp .env.example .env            # 環境に合わせて編集する (environment
 make build-robot                # 実機向けにイメージをビルド
 ```
 
-- センサは `/dev/ttyRobot-*` の名前で接続する (udev ルール: `mg_drivers/config/usb-serial-devices.rules`。デバイスの一覧は [system_architecture.md](./system_architecture.md#センサとデバイス))。
-- udev ルールは、ホスト (ロボットの PC) に 1 回だけ入れる。入れた後、USB を挿し直すと `/dev/ttyRobot-*` ができる。
+- センサは `/dev/ttyRobot-*` の名前で接続する (デバイスの一覧は [system_architecture.md](./system_architecture.md#センサとデバイス))。名前は、ホスト (ロボットの PC) に udev ルールを 1 回だけ入れて付ける。
+- リポジトリの udev ルール (`mg_drivers/config/usb-serial-devices.rules`) は、MMI 以外の `idVendor`・`idProduct`・`serial` が空欄のひな形。機器を 1 台ずつつなぎ、次のコマンドで調べた値 (`ID_VENDOR_ID`・`ID_MODEL_ID`・`ID_SERIAL_SHORT`) を記入してから入れる。
 
   ```bash
+  udevadm info -q property -n /dev/ttyUSB0 | grep -E "ID_VENDOR_ID=|ID_MODEL_ID=|ID_SERIAL_SHORT="
+  ```
+
+- 記入したら、ルールを入れる。すでにルールが入っている PC では、上書きする前に中身を比べる (`diff`)。入れた後、USB を挿し直すと `/dev/ttyRobot-*` ができる。
+
+  ```bash
+  diff mg_drivers/config/usb-serial-devices.rules /etc/udev/rules.d/usb-serial-devices.rules
   sudo cp mg_drivers/config/usb-serial-devices.rules /etc/udev/rules.d/
   sudo udevadm control --reload-rules && sudo udevadm trigger
   ls -l /dev/ttyRobot-*           # MMI なら /dev/ttyRobot-mmi
@@ -45,12 +52,12 @@ make shell-develop
 ros2 launch mg_bringup bringup_slam_gnss_2d.launch.py
 ```
 
-1. 地図にしたい範囲を走行する。必要なら、同時に rosbag を収録しておく (`./tools/scripts/record.sh -m slam`。[tools の README](../tools/README.md))。
+1. 地図にしたい範囲を走行する。必要なら、同時に rosbag を収録しておく ([走行ログの収録](#6-走行ログの収録と解析)。`-m slam` で軽量版)。
 2. 走行が終わったら、地図を保存する。
 
    ```bash
    make shell-develop
-   ros2 run slam_gnss_2d save_slam_map_cli -d /root/ros2_data/map/<地図名>
+   ros2 run slam_gnss_2d save_slam_map_cli -d /root/ros2_data/slam_maps/<地図名>
    ```
 
    `map.pgm`、`map.yaml`、`gnss_transform.yaml`、`pose_graph.json` が保存される。
@@ -65,7 +72,7 @@ slam_toolbox による SLAM (`make slam`) もある。GNSS を使わない場合
 
 ## 3. 地図の配置
 
-走行に使う地図を、`MAP_PATH` (`/root/ros2_data/map`) に置く。
+走行に使う地図を、SLAM の出力 (`slam_maps/<地図名>/`) から `MAP_PATH` のディレクトリへ写す。
 
 | ファイル | 内容 |
 | :--- | :--- |
@@ -107,7 +114,13 @@ make ui-all                     # Web UI (foxglove-bridge・system-manager・web
 ## 6. 走行ログの収録と解析
 
 ```bash
-./tools/scripts/record.sh -m all       # 全センサを収録 (-m slam なら軽量版)
+make shell-develop                     # 収録は develop コンテナの中で行う (ホストには ros2 がない)
+/app/tools/scripts/record.sh -m all    # 全センサを収録 (-m slam なら軽量版)。Ctrl+C で終える
+```
+
+保存先は `ROSBAG_PATH`。解析はホストで実行する。
+
+```bash
 make bag-summary                       # ROSBAG_FILE の統計サマリー
 make bag-plot-gnss CIRCLES=1           # GNSS の軌跡と精度
 make bag-eval-localization BAG=<bag>   # 自己位置推定の評価
@@ -121,10 +134,9 @@ make bag-eval-localization BAG=<bag>   # 自己位置推定の評価
 
 ```bash
 make build-sim
-make gazebo-simulation                 # 端末 1
-make navigation                        # 端末 2 (.env の SIMULATION=true)
+make scenario-env GUI=1                # シミュレータとナビゲーションを起動する
 make scenario-test-all TIER=smoke      # 実装を変えたあとの回帰テスト
 ```
 
-- シミュレータは [mg_simulation の README](../mg_simulation/README.md)。
+- シミュレータと、ナビゲーションを別に起動する方法は [mg_simulation の README](../mg_simulation/README.md#使い方)。
 - シナリオテストは [mg_scenario_test の README](../mg_scenario_test/README.md)。

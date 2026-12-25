@@ -43,7 +43,7 @@ frontend-builder  node:20-slim。Web UI をビルドして dist/ だけを web-u
 
 ```bash
 make build-robot                 # 実機向け: slam(runtime)・develop・web-ui を一括ビルドし、log-collector のイメージを取得
-make build-sim                   # シミュレータ込み: 上記 + gazebo-simulation
+make build-sim                   # シミュレータ込み: 上記のイメージ + gazebo-simulation (log-collector は取得しない)
 make build svc=slam              # 特定サービスのイメージだけビルド
 make build-no-cache svc=slam     # キャッシュ無効でビルド
 ```
@@ -64,7 +64,7 @@ docker compose -f compose.yaml -f compose.gpu.nvidia.yaml build gazebo-simulatio
 
 - 次のディレクトリは収集の対象外: `.git`、`build`、`install`、`log`、`node_modules`、`docker`、`mg_simulation`、`mg_scenario_test`、`sim_scenario_test`、`mg_simulator_client`。
   これらの依存は `simulation` ステージで解決する。
-- 自動では集まらないファイルは、`docker/deps_extra.txt` にリポジトリルートからの相対パスで書く。現在は `docker/vcs_import.py`・`docker/pip_requirements.py`・`remote.xml` を指定している。
+- 自動では集まらないファイルは、`docker/deps_extra.txt` にリポジトリルートからの相対パスで書く。現在は `docker/vcs_import.py`・`docker/pip_requirements.py` を指定している。
 - `docker/vcs_import.py` は `*.rosinstall` / `*.repos` から外部リポジトリを取り込む (nmea_navsat_driver、rplidar_ros、kiss-icp の fork など。`mg_drivers/mg_drivers.rosinstall`)。
 - `docker/pip_requirements.py` は、各パッケージの `requirements.txt` を pip でインストールする。
 

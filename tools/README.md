@@ -26,6 +26,7 @@ tools/
 │   ├── status_timeline.py # 診断のレベルの遷移とイベントの集計・整形 ※ROS 不要 (rosbag_summary.py が使う)
 │   ├── event_timeline.py  # イベントログ (evt=...) の解析・結合・絞り込み・整形 ※ROS 不要。書式の読み取りは mg_utils.event_log
 │   ├── nav_replay.py      # ナビの再生のゴールの読み込み、停止の連続、実機との一致率、致死セルの分け方 ※ROS 不要
+│   ├── nav_timing.py      # 走行の時間的な健全性 (TF の打刻の差・Nav2 の警告・活動ごとの時間) の集計 ※ROS 不要 (rosbag_summary.py が使う)
 │   ├── faults.py          # 故障注入定義 (YAML) の読込
 │   ├── fault_apply.py     # 故障注入の計算 (numpy のみ。fault_injector.py が使う)
 │   ├── offline_faults.py  # 故障注入定義を、自己位置監視のオフライン評価の定義に直す
