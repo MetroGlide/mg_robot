@@ -39,7 +39,7 @@ ros2 param set /obstacle_detection_3d_node delta_z_threshold 0.15
 | :--- | :--- |
 | `target_frame` | 処理と出力の座標系。`cropbox_*` はこの座標系の値で、地面が z=0 にある前提 (地面の高さにある `base_footprint` を使う) |
 | `stride` | 入力点の間引き。速度に効く |
-| `cropbox_*` | ROI [m]。狭めるほど速い |
+| `cropbox_x_min`・`cropbox_x_max`、`cropbox_y_min`・`cropbox_y_max`、`cropbox_z_min`・`cropbox_z_max` | ROI [m]。狭めるほど速い |
 | `grid_size` | グリッドの解像度 [m]。粗いほど速い |
 | `delta_z_threshold` | 障害物と判定する高さ差の閾値 [m] |
 | `min_points_per_cell` | セルを判定するのに必要な最小点数 |

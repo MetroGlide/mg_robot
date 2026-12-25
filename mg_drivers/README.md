@@ -48,8 +48,8 @@ ros2 run mg_drivers odom_offset_republisher.py
 
 | ファイル | 内容 |
 | :--- | :--- |
-| `bringup_sensors.launch.py` | (実機のみ) `wheel_odometry_node`、RPLiDAR 2 台、GNSS、RealSense |
-| `bringup_postprocess.launch.py` | 補正ノード、TF の配信、前方 LiDAR の中継、GNSS の NMEA 変換、点群の後処理、障害物検出 |
+| `bringup_sensors.launch.py` | (実機のみ) `wheel_odometry_node`、上 LiDAR (RPLiDAR)、GNSS、RealSense |
+| `bringup_postprocess.launch.py` | 補正ノード、TF の配信、LiDAR の前処理 (`laser_filters`)、GNSS の NMEA 変換、点群の後処理、障害物検出 |
 | `bringup_common.launch.py` | PC のリソースの配信 (`use_resource_pub`) |
 | `bringup_hardware.launch.py` | (実機のみ) `motor_driver_node` (`wheel_pitch`、`max_speed` は launch に書かれている) |
 
@@ -58,9 +58,9 @@ ros2 run mg_drivers odom_offset_republisher.py
 | ファイル | 内容 |
 | :--- | :--- |
 | `bringup_realsense.launch.py` | RealSense の起動 (`use_rs_d415`、`use_rs_d435i` で機種を選ぶ) |
-| `bringup_kissicp.launch.py` | KISS-ICP のオドメトリ。`/cloud_top_lidar` を入力に、`/kissicp/odom` を出す (`pc_topic`、`odom_topic`、`visualize`、`deskew`、`max_range`、`min_range` など) |
+| `bringup_kissicp.launch.py` | KISS-ICP のオドメトリ。`/cloud_top_lidar` を入力に、`/kissicp/odom` を出す (`use_odom`、`pc_topic`、`odom_topic`、`visualize`、`odom_frame`、`child_frame`、`deskew`、`max_range`、`min_range`、`remove_parcentile_rate`、`publish_odom_tf`、`publish_alias_tf`) |
 | `laser_filters.launch.py` | LiDAR のスキャンの前処理 (`top_laser_filter_yaml`)。`/scan_top_lidar` から、近距離のノイズと自車の点・自車による死角の点を落とし、`/scan_filtered/scan_top_lidar` に出す。`bringup_postprocess` から起動する ([doc/laser_filters.md](./doc/laser_filters.md)) |
-| `depth_to_pointcloud.launch.py` | 深度画像からの点群の復元 (`use_color`、トピック名、`depth_scale`、`stride`) |
+| `depth_to_pointcloud.launch.py` | 深度画像からの点群の復元 (`simulation`、`use_color`、`depth_image_topic`・`depth_info_topic`・`rgb_image_topic`・`rgb_info_topic`・`points_topic`、`depth_scale`、`stride`) |
 | `obstacle_detection_3d.launch.py` | 障害物検出 (`use_sim_time`、`use_sensor_data_qos`、`param_file`) |
 | `obstacle_detection_replay.launch.py` | rosbag の再生確認用。点群の復元 + 障害物検出 + RViz2 ([doc](./doc/obstacle_detection_3d.md)) |
 
@@ -68,8 +68,8 @@ ros2 run mg_drivers odom_offset_republisher.py
 
 | 引数 | 内容 |
 | :--- | :--- |
-| `simulation` | `true` なら、センサのドライバを起動しない (`bringup_sensors` を除く) |
-| `drive` | `bringup_hardware` を起動するか ([注意](#注意)) |
+| `simulation` | `true` なら、`bringup_sensors`・`bringup_hardware`・ドライバの監視を起動しない |
+| `drive` | `bringup_hardware` (モータドライバ) を起動するか |
 | `use_odom` / `use_odom_tf` | ホイールオドメトリ / TF の配信 |
 | `use_lidar` / `use_gps` | LiDAR / GNSS |
 | `use_realsense` | 障害物検出と点群の後処理 (`bringup_postprocess`) |
@@ -117,6 +117,7 @@ ros2 run mg_drivers odom_offset_republisher.py
 | :--- | :--- |
 | `wheel_odom_corrector.yaml` | ホイールオドメトリの補正 ([doc](./doc/wheel_odom_corrector.md)) |
 | `driver_watchdog.yaml` | ドライバの監視 ([doc](./doc/driver_watchdog.md)) |
+| `mmi_switch.yaml` | MMI の通信・スイッチの割り当て・LED の色 ([下記](#mmi-の物理スイッチ-mmi_switch_nodepy)) |
 | `obstacle_detection.yaml` | 3D 障害物検出 ([doc](./doc/obstacle_detection_3d.md)) |
 | `ekf_global.yaml` | ナビゲーションの EKF (`ekf_global_node`)。位置はホイールオドメトリの速度、AMCL、GNSS。構成は [mg_navigation](../mg_navigation/README.md) |
 | `ekf_slam.yaml`、`navsat_transform.yaml` | slam_toolbox の SLAM で、`use_ekf:=true` のときに使う EKF と `navsat_transform` |
@@ -161,18 +162,19 @@ MMI は Maker Nano RP2040 のマイコンで、USB CDC の固定長のバイナ�
 - **古い押下で走り出さない。** ポートを開いたら受信バッファを捨て、`ignore_after_open_sec` の間に届いた押下も捨てる (`mmi.switch_ignored`)。
 - **走行の安全には使わない。** 切断されても走行は止めない (診断は `WARN`)。`reconnect_period_sec` ごとに開き直す。停止のスイッチは操作の 1 つで、非常停止の代わりにはしない。
 - 起動はナビゲーションの bringup (`mg_bringup` の `bringup_navigation.launch.py`) の実機だけ。`use_mmi:=false` で起動しない。パラメータは `params/mmi_switch.yaml`。
+- 通信の設定は `device_name`・`baudrate`・`read_period_sec` (受信を調べる周期)、つなぐ相手は `status_topic`・`activity_topic` (購読) と `trigger_service`・`stop_service` (呼び出し)。シーケンサのノード名を変えたら合わせる。`requester_id` は、シーケンサのイベントに残る要求元の名前。
+- `led_color_<意味>` の意味は、`normal` (正常)・`watch` (見守る)・`act` (人が対応する)・`operator` (人が止めている)・`start` (ボタンで始められる)・`none` (消灯)・`unknown` (分からない)。
 - 通信と表示の判断は `scripts/mmi_protocol.py`、ポートの開閉と読み書きは `scripts/mmi_serial.py` (どちらも ROS に依存しない)。
 
 ## デバイスと依存
 
-- udev ルール: `config/usb-serial-devices.rules`。センサを `/dev/ttyRobot-*` の名前で見せる (ベンダー ID などの値は空欄)。MMI (`/dev/ttyRobot-mmi`) はベンダー ID とプロダクト ID で見分ける。入れ方は [doc/operation.md](../doc/operation.md)。
+- udev ルール: `config/usb-serial-devices.rules`。センサを `/dev/ttyRobot-*` の名前で見せる (ベンダー ID などの値は空欄)。MMI (`/dev/ttyRobot-mmi`) はベンダー ID とプロダクト ID で見分ける。値の調べ方と入れ方は [doc/operation.md](../doc/operation.md#1-準備)。
 - 外部リポジトリ (`mg_drivers.rosinstall`): `nmea_navsat_driver` (MetroGlide の fork)、`rplidar_ros`、`pointcloud_to_laserscan`、`kiss-icp` (fork)。
 - `requirements.txt`: `psutil`、`pyserial`、`pyproj`。
 - `package.xml`: `rclcpp`、`rclpy`、`laser_filters`、`pcl_ros`、`realsense2_camera`、`robot_localization`、`ublox` など。
 
 ## 注意
 
-- `bringup.launch.py` の `bringup_hardware` の条件式は、Python の `and` で書かれていて、`drive` が効かない。実機 (`simulation:=false`) では、`drive` によらず `motor_driver_node` が起動する。
 - 点群のトピックは、実機の RealSense、シミュレータのブリッジ、`depth_to_pointcloud` の復元点群で同じ `/camera/camera/depth/color/points` にそろえている (`obstacle_detection_3d_node` と `depth_postprocess_node` の入力)。
 - `scripts/generate_static_transforms.py` は、インストールされない。`tools/scripts/generate_static_transforms.py` と内容が異なる別のファイル。
 
@@ -195,5 +197,7 @@ make test pkg=mg_utils
 | :--- | :--- |
 | [doc/wheel_odom_corrector.md](./doc/wheel_odom_corrector.md) | ホイールオドメトリの補正のモデル、速度が 0 になる不具合、影響、元に戻す方法 |
 | [doc/driver_recovery.md](./doc/driver_recovery.md) | シリアルドライバの切断からの復旧、診断、イベント、respawn |
+| [doc/driver_watchdog.md](./doc/driver_watchdog.md) | センサ・ドライバの途絶の監視、走行の一時停止と再起動 |
+| [doc/realsense.md](./doc/realsense.md) | RealSense の深度の設定と調整 |
 | [doc/laser_filters.md](./doc/laser_filters.md) | LiDAR の前処理の構成と、他の設定との関係 |
 | [doc/obstacle_detection_3d.md](./doc/obstacle_detection_3d.md) | 3D 障害物検出のパイプライン、パラメータ、統計ログ、rosbag での確認 |

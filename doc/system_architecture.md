@@ -29,6 +29,9 @@ MG-01 のノードとデータの流れ、座標系 (TF)、センサの取り付
 
 - 自己位置推定の詳細 (AMCL・GNSS・EKF の融合、AMCL の入/切の調停、自己位置監視ノード) は [mg_navigation の README](../mg_navigation/README.md) を参照。
 - `/cmd_vel` は、Nav2 の controller が出した `cmd_vel_nav` を `collision_monitor`、`velocity_smoother` の順に通して作る (`mg_navigation/launch/navigation_launch.py`)。
+- 速度の上限 (`/speed_limit`) は、自己位置監視とウェイポイントの要求を `speed_limit_arbiter` が 1 つにまとめて、Nav2 の controller に渡す ([mg_navigation](../mg_navigation/README.md#速度の上限の調停-speed_limit_arbiter))。
+- `driver_watchdog_node` (実機のみ) が、LiDAR・オドメトリ・モータドライバの途絶を見て、シーケンサに一時停止を求め、止まったドライバを起動し直させる ([driver_watchdog.md](../mg_drivers/doc/driver_watchdog.md))。
+- 各ノードの診断とイベントは `mg_diagnostics` が `/diagnostics_agg` と `/events` に集め、Web UI が表示する。制御には使わない ([monitoring.md](./monitoring.md))。
 - 地図作成 (SLAM) は走行とは別のスタックで行う。センサは同じドライバを使い、`slam_gnss_2d` が地図と `gnss_transform.yaml` を作る ([slam_gnss_2d](../slam_gnss_2d/README.md))。
 
 ## launch の階層
@@ -42,14 +45,16 @@ mg_bringup/navigation/bringup_navigation.launch.py   (make navigation)
 │   │   ├─ bringup_sensors      (実機のみ) wheel_odometry / rplidar / GNSS / RealSense
 │   │   ├─ bringup_postprocess  odom 補正・TF・LiDAR の前処理 (laser_filters)・点群の後処理・障害物検出
 │   │   ├─ bringup_common       PC のリソース配信
-│   │   └─ bringup_hardware     motor_driver_node (実機のみ)
-│   └─ mg_description/bringup.launch.py              robot_state_publisher
+│   │   ├─ bringup_hardware     motor_driver_node (実機のみ)
+│   │   └─ driver_watchdog_node (実機のみ) ドライバの途絶の監視
+│   ├─ mg_description/bringup.launch.py              robot_state_publisher
+│   └─ mg_diagnostics/monitoring.launch.py           診断の集約・ノードの監視・イベントの中継
 ├─ ekf_global_node                                   robot_localization
 ├─ slam_gnss_nav_bridge                              slam_gnss_2d (GNSS → /odom/gps)
 ├─ mmi_switch_node                                   mg_drivers (実機のみ。操作盤のスイッチで走行を始める)
 └─ mg_navigation/bringup.launch.py
     ├─ localization_launch.py                        map_server / AMCL / 初期化 / 監視 / 調停
-    ├─ navigation_launch.py                          Nav2 本体
+    ├─ navigation_launch.py                          Nav2 本体と speed_limit_arbiter
     └─ mg_waypoint_navigation/waypoint_sequencer.launch.py
 ```
 

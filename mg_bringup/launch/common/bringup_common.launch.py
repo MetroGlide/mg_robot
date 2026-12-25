@@ -30,7 +30,7 @@ def generate_launch_description():
         "simulation", default=EnvironmentVariable("SIMULATION")
     )
     drive_arg = launch_argument_creator.create(
-        "drive", default="false")
+        "drive", default="true")
 
     use_odom_arg = launch_argument_creator.create(
         "use_odom", default="true")

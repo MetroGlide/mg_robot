@@ -149,7 +149,7 @@ def generate_launch_description():
         ),
         launch_arguments={
             "simulation": simulation_arg.launch_config,
-            "drive": "false",
+            "drive": "true",
             "use_odom": use_odom_arg.launch_config,
             "use_odom_tf": "true",
             "use_lidar": use_lidar_arg.launch_config,

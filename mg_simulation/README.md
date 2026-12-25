@@ -7,9 +7,25 @@ Gazebo Fortress (Ignition) のシミュレータ。ワールド、ロボット�
 
 ```bash
 make build-sim                  # simulation イメージをビルド
-make gazebo-simulation          # シミュレータを起動 (ヘッドレスにするには OPTS="headless:=true")
-make navigation                 # (別端末) ナビゲーションスタック。.env の SIMULATION=true
+make scenario-env GUI=1         # シミュレータとナビゲーションを一緒に起動する (GUI なしは GUI=1 を外す)
+make scenario-env-stop          # 止める
 ```
+
+`WORLD=garden` で別のワールドを選べる ([地図とウェイポイント](#地図とウェイポイント)があるものだけ)。
+
+別々に起動するときは、`.env` を `SIMULATION=true` にして、ナビゲーションにシミュレータ用の地図を渡す。`make navigation` の既定の地図は実機用で、このリポジトリには含まれない。
+
+```bash
+make gazebo-simulation          # 端末 1 (ヘッドレスにするには OPTS="headless:=true")
+
+# 端末 2
+M=/app/mg_simulation/maps/warehouse
+make navigation OPTS="map_path:=$M/localization.yaml planning_map_path:=$M/planning.yaml \
+  waypoints_load_path:=$M/waypoints.yaml gnss_transform_file:=$M/gnss_transform.yaml \
+  bridge_params_file:=/app/mg_simulation/config/nav_bridge_sim.yaml"
+```
+
+パスはコンテナ内のもの (`/app` は、リポジトリのマウント先)。
 
 GPU の指定は `.env` の `USE_GPU`、または `make gazebo-simulation USE_GPU=nvidia` ([doc/docker.md](../doc/docker.md))。
 自動テストは [mg_scenario_test](../mg_scenario_test/README.md)。シミュレータとナビゲーションを一緒に起動して、シナリオを実行する。
@@ -24,6 +40,7 @@ GPU の指定は `.env` の `USE_GPU`、または `make gazebo-simulation USE_GP
 | `robot_name` | Gazebo 上のロボット名 |
 | `spawn_x` / `spawn_y` / `spawn_z` / `spawn_yaw` | ロボットを置く位置 |
 | `headless` | `true` で GUI なし (`gz sim -s`) |
+| `sensor_fault_file` | センサの故障の定義 (シナリオテスト用。書式は [故障の注入](../tools/doc/localization_evaluation.md#センサ故障の注入))。空なら注入しない |
 | `publish_gazebo_tf` | `true` で `robot_state_publisher` を起動して、Gazebo 側の TF を出す |
 
 起動するもの: Gazebo (`ros_gz_sim` の `gz_sim.launch.py`)、ロボットの生成 (`ros_gz_sim create`)、`ros_gz_bridge` の `parameter_bridge`。
@@ -48,7 +65,7 @@ GPU の指定は `.env` の `USE_GPU`、または `make gazebo-simulation USE_GP
 ### モデル
 
 `models/` (ワールドが使う 3D モデル。`IGN_GAZEBO_RESOURCE_PATH` に設定される) は、Git に含まれない (`.gitignore` の対象)。`.gitkeep` だけがある。
-`scripts/download_models.sh` は、clearpath_simulator のモデル (大きい) を取得するスクリプト。ただし、`models/` が `.gitkeep` のために常に存在するので、「ディレクトリが無ければ取得する」判定が成立せず、何もしない。モデルは各自の環境で `models/` に置く。
+`scripts/download_models.sh` は、clearpath_simulator のモデル (大きい) を取得して `models/` に置く。`models/` に `.gitkeep` 以外のものが既にあれば、何もしない (取り直すときは、先に中身を消す)。
 
 ## ブリッジ (`config/bridge.yaml`)
 

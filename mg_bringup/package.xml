@@ -7,13 +7,19 @@
     MG bringup package
   </description>
   <maintainer email="chuson@todo.todo">chuson</maintainer>
-  <license>TODO</license>
+  <license>Apache-2.0</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
   <exec_depend>mg_utils</exec_depend>
+  <exec_depend>mg_drivers</exec_depend>
+  <exec_depend>mg_description</exec_depend>
   <exec_depend>mg_diagnostics</exec_depend>
   <exec_depend>mg_navigation</exec_depend>
+  <exec_depend>mg_localization_supervisor</exec_depend>
+  <exec_depend>mg_slam</exec_depend>
+  <exec_depend>slam_gnss_2d</exec_depend>
+  <exec_depend>robot_localization</exec_depend>
 
   <export>
     <build_type>ament_cmake</build_type>

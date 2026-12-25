@@ -13,7 +13,17 @@ Nav2 (ROS 2 Humble) のパッケージのうち、**リポジトリに取り込�
 
 ## 取り込みと変更の履歴
 
-このリポジトリでの変更は、git の履歴だけに残っている (`git log -- nav2_pkg`)。上流との差分の全体は、確認していない。
+上流 ([navigation2](https://github.com/ros-navigation/navigation2)) との差は次のとおり (2026-12-25 に、上流のソースと比べて確かめた)。
+
+| パッケージ | 比べた上流 | このリポジトリでの差 |
+| :--- | :--- | :--- |
+| `nav2_collision_monitor` | タグ `1.2.0` より新しい、2023-10 時点の開発版 (タグはない) | `stop_on_timeout` の追加 (`source`・`scan`・`pointcloud`・`range`・`collision_monitor_node` とテスト) |
+| `nav2_costmap_2d` | タグ `1.1.20` | `plugins/costmap_filters/speed_filter.cpp` だけ (ログのレベルを 1 か所下げた。ほかは整形) |
+| `nav2_msgs` | タグ `1.1.19` | `msg/CollisionDetectorState.msg` の追加と、`CMakeLists.txt` への登録 |
+
+変更したファイルには、ライセンスの表記の下に、変更したことを示す 1 行がある。ライセンスは [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。
+
+取り込みと変更の経緯 (`git log -- nav2_pkg`):
 
 | コミット | 日付 | 内容 |
 | :--- | :--- | :--- |
@@ -40,4 +50,4 @@ Nav2 (ROS 2 Humble) のパッケージのうち、**リポジトリに取り込�
 
 - 上流を更新するときは、まず上流との差分を取り、このリポジトリでの変更 (上の履歴) を確認する。
 - `nav2_msgs` の型を変えると、`mg_navigation`、`mg_diagnostics`、`mg_scenario_test`、`mg_waypoint_navigation` に影響する。変えたあとは、`make test` と `make scenario-test-all TIER=smoke` で確認する。
-- 変更したときは、この README の「取り込みと変更の履歴」に足す。
+- 変更したときは、この README の「取り込みと変更の履歴」に足し、変更したファイルに、変更したことを示す 1 行を書く。

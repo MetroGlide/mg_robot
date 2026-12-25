@@ -3,7 +3,7 @@
 ## 概要
 
 `mg_waypoint_navigation` は MG-01 の自律走行における経路追従を担うパッケージ。
-従来の `waypoints_follower.py` (mg_navigation) を FSM ベースで完全再設計した。
+シーケンサの状態は有限状態機械 (FSM) で管理し、経路の計画と追従は Nav2 に任せる。
 
 ---
 
@@ -13,22 +13,35 @@
 mg_waypoint_navigation/
   mg_waypoint_navigation/          # Python ライブラリ
     waypoint.py                    # データモデル v2.0
+    map_check.py                   # load_map の地図を map_server が読めるかの、走行前の確認
     waypoint_v1_compat.py          # v1→v2 変換ロジック
     waypoint_sequencer/
       states.py                    # SequencerState enum
       fsm.py                       # WaypointSequencerFSM
       navigator.py                 # WaypointNavigator (Nav2 ラッパー)
       action_executor.py           # ActionExecutor (別スレッド実行)
+      progress_monitor.py          # 走行中に位置が進まない時間の計測
+      health.py                    # シーケンサの診断の内容
+      distance_meter.py            # オドメトリからの走行距離の積算
+      speed_limit.py               # ウェイポイントの区間の速度の上限
+      estimator_reseed.py          # AMCL の撒き直し (amcl_reseed) が使う、GNSS の届き具合と姿勢
+      activity.py                  # 「いまの活動」の合成
+      activity_sources.py          # 上の合成に使う入力の保持
+      activity_lamps.py            # 活動ごとの状態ランプの意味の読み込みと検査
+      bt_progress.py               # BT のログから、リカバリーの段階と経路の塞がりを読む
       costmap_mode.py              # navigation_mode に応じた global_costmap のセンサ障害物層の切り替え
       map_loader.py                # 測位用・計画用の地図の読み込みと、読み込み済みの地図の記録 (~/loaded_maps)
       actions/
         base.py                    # BaseAction
         generic.py                 # GenericServiceAction / GenericPublishAction
-        builtins.py                # LoadMapAction / AmclResetAction / WaitAction / WaitTriggerAction / SetNavigationModeAction
+        builtins.py                # 組み込みアクション (load_map、amcl_reset、amcl_reseed、wait など)
   scripts/
     waypoint_sequencer_node.py     # メインノード
     waypoint_editor_node.py        # ウェイポイント編集ノード
     migrate_waypoints.py           # v1→v2 変換ツール
+    validate_waypoints.py          # 走行前の検証 (make waypoint-validate)
+  config/
+    activity_lamps.yaml            # 活動ごとの状態ランプの意味
   launch/
     waypoint_sequencer.launch.py
     waypoint_editor.launch.py
@@ -224,7 +237,7 @@ stateDiagram-v2
 
 - **入力**: `SequencerStatus` と同じシーケンサの状態 (`current_action`、`waiting_trigger`、`trigger_acceptable`、一時停止の要求元、手動ゴールの有無を含む)、`activity_collision_state_topic` (`nav2_msgs/CollisionMonitorState`)、`activity_bt_log_topic` (`nav2_msgs/BehaviorTreeLog`)、`activity_nav_status_topic` (`action_msgs/GoalStatusArray`、Nav2 のアクションの状態)、`activity_path_check_topic` (`mg_msgs/PathCandidateCheck`、`CommitPath` の遠回りの判定)、`activity_localization_status_topic` (自己位置監視の状態)、位置が進まない時間 (`ProgressMonitor`)。
 - **合成の 3 段**: (1) 事実 `derive_facts` が入力から判定に使う事実 (走行中か、一時停止の要求元の種類など) を 1 回だけ作る。(2) 規則 `RULES` が code ごとに当たる条件と活動の作り方を持つ。(3) 順位表 `PRIORITY` の上から、最初に当たった規則を採る。順位を変えるときは `PRIORITY` を並べ替えるだけにする。`PRIORITY` と `RULES` の code が食い違うと、読み込みのときに落ちる。
-- **色は効果で決める**: 自己位置の活動は、監督の状態の名前ではなく、実際の効果 (一時停止の要求元、`speed_limit > 0`、センサ構成) から決める。構成 (`legacy` / `observe` / `supervised`) で状態の名前の意味が違うため。自己位置の活動は走行中だけ出し、止まり続ける活動にはしない。
+- **色は効果で決める**: 自己位置の活動は、自己位置監視の状態の名前ではなく、実際の効果 (一時停止の要求元、`speed_limit > 0`、センサ構成) から決める。構成 (`legacy` / `observe` / `supervised`) で状態の名前の意味が違うため。自己位置の活動は走行中だけ出し、止まり続ける活動にはしない。
 - **遠回りの棄却**: 判定は `CommitPath` が行い、シーケンサは最新の判定を保持する (採用の判定が届く、または走行中でなくなると消える)。最新の判定が棄却で、かつリカバリー中のときだけ、リカバリーの表示に代えて `detour_rejected` を出す。棄却しても今の経路で走れているときは出さず、停止・進めないの表示も隠さない。棄却している間、定期の再計画は経路の近くが塞がっていると止まるので、判定が届くのはリカバリーの引き直しのときが中心。
 - **外部のゴールの判定**: Nav2 のアクションに生きたゴール (ACCEPTED / EXECUTING) があり、シーケンサ自身が送ったゴールが結果の返るまでの間に無く (`WaypointNavigator.has_live_goal`)、その状態が `EXTERNAL_GOAL_HOLD_SEC` 続いたとき。この時間は、シーケンサのゴールの結果とアクションの状態の到着順の差を吸収するためのもの。アクションの状態は変化したときしか届かないので、発行側が居なくなったら最後の値を捨てる。
 - **変化の判定**: 合成した活動が `activity_min_duration_sec` 続いたときだけ採る (`ActivityDebouncer`)。活動は code と `variant` (同じ code の中の区別。配信しない) の組で比べる。`variant` を持つのはリカバリーの回と段階だけ (`activity_recovery_step_changes`)。ただし止まっていることを示す活動 (一時停止の 3 つ、`departure_wait`、`action`、`error`、`trigger_wait`、`ready_to_start`。`IMMEDIATE_CODES`) は、短くてもすぐに採る。判定にかかるのは走行中の活動の揺れだけ。採るまでは前の活動を出し続けるので、ランプと履歴は同じ活動を指す。短い揺れ (遷移の途中の一瞬の状態など) は消え、その秒数だけ表示が遅れる。採った code の開始は、新しい code が出始めた時刻にさかのぼる。
