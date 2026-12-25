@@ -21,7 +21,7 @@ def generate_launch_description():
         "simulation", default=EnvironmentVariable("SIMULATION")
     )
     drive_arg = launch_argument_creator.create(
-        "drive", default="false")
+        "drive", default="true")
 
     respawn_drivers_arg = launch_argument_creator.create(
         "respawn_drivers", default="true")
@@ -109,8 +109,10 @@ def generate_launch_description():
         launch_arguments={
             "respawn_drivers": respawn_drivers_arg.launch_config,
         }.items(),
-        condition=launch.conditions.IfCondition(drive_arg.launch_config)
-        and launch.conditions.UnlessCondition(simulation_arg.launch_config)
+        condition=launch.conditions.IfCondition(
+            AndSubstitution(
+                drive_arg.launch_config,
+                NotSubstitution(simulation_arg.launch_config))),
     )
 
     # restart_enabled は respawn_drivers に合わせる (起動し直されないのに終了させない)

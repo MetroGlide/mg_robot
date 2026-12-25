@@ -69,7 +69,7 @@ ros2 run mg_drivers odom_offset_republisher.py
 | 引数 | 内容 |
 | :--- | :--- |
 | `simulation` | `true` なら、`bringup_sensors`・`bringup_hardware`・ドライバの監視を起動しない |
-| `drive` | `bringup_hardware` を起動するか ([注意](#注意)) |
+| `drive` | `bringup_hardware` (モータドライバ) を起動するか |
 | `use_odom` / `use_odom_tf` | ホイールオドメトリ / TF の配信 |
 | `use_lidar` / `use_gps` | LiDAR / GNSS |
 | `use_realsense` | 障害物検出と点群の後処理 (`bringup_postprocess`) |
@@ -175,7 +175,6 @@ MMI は Maker Nano RP2040 のマイコンで、USB CDC の固定長のバイナ�
 
 ## 注意
 
-- `bringup.launch.py` の `bringup_hardware` の条件式は、Python の `and` で書かれていて、`drive` が効かない。実機 (`simulation:=false`) では、`drive` によらず `motor_driver_node` が起動する。
 - 点群のトピックは、実機の RealSense、シミュレータのブリッジ、`depth_to_pointcloud` の復元点群で同じ `/camera/camera/depth/color/points` にそろえている (`obstacle_detection_3d_node` と `depth_postprocess_node` の入力)。
 - `scripts/generate_static_transforms.py` は、インストールされない。`tools/scripts/generate_static_transforms.py` と内容が異なる別のファイル。
 
