@@ -106,4 +106,4 @@ compose のサービス (`make slam`、`make navigation` など) は、ここの
 
 ## 依存
 
-`package.xml` の依存は `mg_utils`・`mg_diagnostics`・`mg_navigation`。launch が実際に include する次のパッケージは、`package.xml` に書かれていない: `mg_drivers`、`mg_description`、`mg_localization_supervisor`、`mg_slam`、`slam_gnss_2d`、`robot_localization`。
+`package.xml` の依存は、launch が include・起動するパッケージ: `mg_utils`、`mg_drivers`、`mg_description`、`mg_diagnostics`、`mg_navigation`、`mg_localization_supervisor`、`mg_slam`、`slam_gnss_2d`、`robot_localization`。`rviz2` は、表示を使うイメージにだけ入れるので、書いていない。

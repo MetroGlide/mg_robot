@@ -84,7 +84,7 @@ doc/       slam_toolbox.md
 
 ## 依存
 
-`package.xml`: `mg_utils`、`navigation2`、`nav2_bringup`、`slam_toolbox`、`tf2_ros`。Python の依存は `requirements.txt`。
+`package.xml`: `mg_utils`、`mg_msgs`、`navigation2`、`nav2_bringup`、`slam_toolbox`、`rclpy`、`tf2` 系とメッセージのパッケージ。Python の依存は `requirements.txt`。
 
 ## ドキュメント
 
