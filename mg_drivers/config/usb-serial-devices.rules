@@ -1,11 +1,12 @@
-# devices
+# デバイスごとに idVendor・idProduct・serial を記入して使う (空欄のままでは一致しない)。
+# 値の調べ方と入れ方は doc/operation.md。
 SUBSYSTEM=="tty", ATTRS{idVendor}=="", ATTRS{idProduct}=="", ATTRS{serial}=="", SYMLINK+="ttyRobot-odom", GROUP="dialout"
 
 SUBSYSTEM=="tty", ATTRS{idVendor}=="", ATTRS{idProduct}=="", ATTRS{serial}=="", SYMLINK+="ttyRobot-motordriver", GROUP="dialout"
 
 SUBSYSTEM=="tty", ATTRS{idVendor}=="", ATTRS{idProduct}=="", ATTRS{serial}=="", SYMLINK+="ttyRobot-toplidar", GROUP="dialout"
 
-SUBSYSTEM=="tty", ATTRS{idVendor}=="", ATTRS{idProduct}=="", ATTRS{serial}=="", SYMLINK+="ttyRobot-gnss", GROUP="dialout"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="", ATTRS{idProduct}=="", ATTRS{serial}=="", SYMLINK+="ttyRobot-gps", GROUP="dialout"
 
 # MMI (操作盤のスイッチ・LED・ブザー、Maker Nano RP2040)。同じ型を 2 台つなぐときは ATTRS{serial} も指定する
 SUBSYSTEM=="tty", ATTRS{idVendor}=="2e8a", ATTRS{idProduct}=="100f", SYMLINK+="ttyRobot-mmi", GROUP="dialout"
