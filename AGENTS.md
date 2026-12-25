@@ -85,7 +85,7 @@ source /opt/ros/humble/setup.bash && source /root/ros2_ws/install/setup.bash
 
 パッケージの一覧と役割は [README.md](./README.md#リポジトリ構成)。作業で注意する点:
 
-- `slam_gnss_2d` が**現役のSLAM**。`mg_slam/scripts/slam_gnss_2d/` は旧Python版。
+- `slam_gnss_2d` が**現役のSLAM** (GNSS 拘束付き)。`mg_slam` は slam_toolbox 版と地図のプレビュー。
 - `nav2_pkg` は**カスタム修正済み**のNav2（アップストリームと差分あり）。`geometry2_pkg` は上流の `tf2` の取り込み（apt が追いついたら削除）。どちらも文書を含めて変更しない。
 - `mg_simulator_client`（Unityシミュレータ用）は現在未使用。
 - `mg_navigation` の自己位置推定の構成は [doc/localization.md](./mg_navigation/doc/localization.md)。

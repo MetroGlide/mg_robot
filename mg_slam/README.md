@@ -2,7 +2,7 @@
 
 slam_toolbox による 2D SLAM の launch と設定、地図のプレビュー、rosbag の収録。
 
-> **GNSS 拘束付きの SLAM は、[slam_gnss_2d](../slam_gnss_2d/README.md) (C++) が現役の実装。** このパッケージの `scripts/slam_gnss_2d/` (Python) は旧実装で、`map_preview` のためだけに使われている ([旧 Python 版](#旧-python-版))。
+> **GNSS 拘束付きの SLAM は、[slam_gnss_2d](../slam_gnss_2d/README.md) (C++)。** このパッケージは slam_toolbox 版と、保存済みの SLAM の出力のプレビューを持つ。
 
 ## launch
 
@@ -11,7 +11,6 @@ slam_toolbox による 2D SLAM の launch と設定、地図のプレビュー�
 | `bringup_slam_toolbox.launch.py` | slam_toolbox (オンラインの非同期) と `map_saver`、軌跡の配信、RViz2、rosbag の収録 | `slam` (`mg_bringup` の `bringup_slam_toolbox.launch.py` 経由) |
 | `map_preview.launch.py` | 保存済みの SLAM の出力 (地図・アンカー・ポーズグラフ) を配信して、見る | `map-preview` |
 | `record_bag.launch.py` | rosbag の収録 (`mg_utils` の同名の launch とは別のファイル) | なし |
-| `bringup_slam_gnss_2d.launch.py`、`offline_slam_gnss_2d.launch.py`、`reoptimize_slam.launch.py` | 旧 Python 版の SLAM | なし (使わない) |
 
 ### bringup_slam_toolbox.launch.py
 
@@ -55,6 +54,7 @@ SLAM_MAP_DIR=/root/ros2_data/map/<地図名> docker compose up map-preview
 ```
 
 `SLAM_MAP_DIR` に、`map.yaml`・`gnss_transform.yaml`・`pose_graph.json` がある SLAM の出力を指定すると、`map_server`、`anchor_publisher`、`pose_graph_preview` が起動し、RViz2 や Web UI で見られる。
+`pose_graph_preview` は、`pose_graph.json` のポーズグラフを `mg_msgs` の `PoseGraphDiff` (トピック) と `GetPoseGraph` (サービス) で出す。`anchor_publisher` は、`gnss_transform.yaml` のアンカーを `NavSatFix` で出す。
 Web UI の地図の管理 (`mg_system_manager` の `/maps`) が、このサービスを起動する。
 
 ## slam_toolbox の設定
@@ -75,33 +75,16 @@ Web UI の地図の管理 (`mg_system_manager` の `/maps`) が、このサー�
 ## 構成
 
 ```
-launch/    bringup_slam_toolbox / map_preview / record_bag、旧 Python 版の launch
-params/    slam_toolbox.yaml、record_topic_list.txt、slam_gnss_2d.yaml (旧 Python 版)
-rviz/      rviz.rviz (slam_toolbox 用)、slam_gnss_2d.rviz (旧 Python 版)
-scripts/   actual_path_publisher.py、slam_gnss_2d/ (旧 Python 版)
+launch/    bringup_slam_toolbox / map_preview / record_bag
+params/    slam_toolbox.yaml、record_topic_list.txt
+rviz/      rviz.rviz (slam_toolbox 用)
+scripts/   actual_path_publisher.py、anchor_publisher_node.py・pose_graph_preview_node.py (地図のプレビュー)
 doc/       slam_toolbox.md
 ```
 
-## 旧 Python 版
-
-`scripts/slam_gnss_2d/` は、GNSS 拘束付き SLAM の旧実装 (Python)。現在の実装 ([slam_gnss_2d](../slam_gnss_2d/README.md)、C++) に置き換わっていて、次の用途だけで使われている。
-
-- `map_preview.launch.py` の `anchor_publisher_node.py` と `pose_graph_preview_node.py` (`mg_msgs/PoseGraphDiff` と `GetPoseGraph` を使う)
-
-その他の、旧 Python 版の `slam_node.py`・`slam_offline_node.py`・`reoptimize_node.py` と、その launch は、compose と make から使われない。
-次の点に、注意する。
-
-- ノード名とトピック・サービス名が、C++ 版と同じ (`slam_gnss_2d_node`、`/slam_gnss_2d/...`)。同時に起動すると、衝突する。
-- 地図の保存のサービスの型が違う。旧 Python 版は `std_srvs/Trigger`、C++ 版は `slam_gnss_2d_msgs/SaveSlamMap`。
-- Python のモジュール `slam_gnss_2d` を、このパッケージがインストールする。ROS のパッケージ `slam_gnss_2d` と、名前が同じ。
-- パラメータ (`params/slam_gnss_2d.yaml`) の値は、C++ 版の `slam_gnss_2d/params/slam_gnss_2d.yaml` とは、別に管理されている。C++ 版の値と同じとは限らない。
-
-旧 Python 版の設計の説明は、C++ 版に合わせた [slam_gnss_2d/doc/](../slam_gnss_2d/doc/design.md) に移した。
-
 ## 依存
 
-`package.xml`: `mg_utils`、`navigation2`、`nav2_bringup`、`slam_toolbox`、`tf2_ros`。旧 Python 版は、`requirements.txt` (`gtsam`、`numpy<2.0`、`scipy`、`opencv-python`、`pyproj`) を使う。
-テストは `make test pkg=mg_slam` (旧 Python 版のもの)。
+`package.xml`: `mg_utils`、`navigation2`、`nav2_bringup`、`slam_toolbox`、`tf2_ros`。Python の依存は `requirements.txt`。
 
 ## ドキュメント
 

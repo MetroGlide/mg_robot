@@ -38,7 +38,7 @@ SLAM-GNSS-2D ページ (`/slam-gnss-2d`、`pages/SlamGnss2DPage.tsx`) で表示�
 | `/slam_gnss_2d/get_pose_graph` (サービス) | `slam_gnss_2d_msgs/GetPoseGraph` | `slam_node`、`pose_graph_preview_node` |
 | `/gps/fix` | `sensor_msgs/NavSatFix` | GNSS (衛星の写真への重ね描きと、状態の表示に使う) |
 
-`ros/topics.ts` には、`slam_gnss_2d/gnss_raw_markers` と `slam_gnss_2d/gnss_prior_markers` の定義もある。現役の SLAM は、この 2 つを配信しない (旧 Python 版の `slam_offline_node` が配信していたもの)。
+`ros/topics.ts` には、`slam_gnss_2d/gnss_raw_markers` と `slam_gnss_2d/gnss_prior_markers` の定義もある。現役の SLAM は、この 2 つを配信しない (削除した旧 Python 版の SLAM が配信していたもの)。
 
 ## 地図の操作 (system_manager の API)
 
