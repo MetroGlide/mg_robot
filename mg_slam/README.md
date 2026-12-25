@@ -9,7 +9,7 @@ slam_toolbox による 2D SLAM の launch と設定、地図のプレビュー�
 | ファイル | 内容 | compose サービス |
 | :--- | :--- | :--- |
 | `bringup_slam_toolbox.launch.py` | slam_toolbox (オンラインの同期モード) と `map_saver`、軌跡の配信、RViz2、rosbag の収録 | `slam` (`mg_bringup` の `bringup_slam_toolbox.launch.py` 経由) |
-| `map_preview.launch.py` | 保存済みの SLAM の出力 (地図・アンカー・ポーズグラフ) を配信して、見る | `map-preview` |
+| `map_preview.launch.py` | 保存済みの SLAM の出力 (地図・アンカー・ポーズグラフ) を配信して、見る (引数: `slam_map_dir`) | `map-preview` |
 | `record_bag.launch.py` | rosbag の収録 (`mg_utils` の同名の launch とは別のファイル) | なし |
 
 ### bringup_slam_toolbox.launch.py

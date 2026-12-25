@@ -185,6 +185,7 @@ AMCL 検証ゲートを閉じている間、融合は推定器なしで (GNSS �
   - `localization.gnss_probation`: GNSS の再採用待機の始まり (申告の精度と、窓の中の最も悪い値)。
   - `localization.gate_scan_stale`・`localization.gate_scan_fresh`: スキャンが途絶えたので照合をやめた・戻った。
   - `localization.gate_suspended`・`localization.gate_resumed`: 推定器を外から止めたので休止に入った (`by`: 止めた要求元)・やめたので照合を始めた (`verify_id`: 決着を出す番号。撒き直しを予約していれば `reseed: true` で、照合しない)。`localization.manual_pose_ignored`: 休止の間の手動の初期姿勢を捨てた。
+  - `localization.reseed_called`: 撒き直しのサービスが呼ばれた (要求元と、受け付けたか)。
   - `localization.reseed_requested`・`localization.reseed_dropped`: 撒き直しの要求を受けた (`std_xy_m`・`std_yaw_rad`、休止の間で予約したか `reserved`)・予約を捨てた (`reason`: `expired`・`suspended`・`no fused pose`)。撒き直しは `localization.pose_reset` の `how: reseed` で出す。
 
 ## 評価

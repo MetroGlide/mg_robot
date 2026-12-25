@@ -162,6 +162,8 @@ MMI は Maker Nano RP2040 のマイコンで、USB CDC の固定長のバイナ�
 - **古い押下で走り出さない。** ポートを開いたら受信バッファを捨て、`ignore_after_open_sec` の間に届いた押下も捨てる (`mmi.switch_ignored`)。
 - **走行の安全には使わない。** 切断されても走行は止めない (診断は `WARN`)。`reconnect_period_sec` ごとに開き直す。停止のスイッチは操作の 1 つで、非常停止の代わりにはしない。
 - 起動はナビゲーションの bringup (`mg_bringup` の `bringup_navigation.launch.py`) の実機だけ。`use_mmi:=false` で起動しない。パラメータは `params/mmi_switch.yaml`。
+- 通信の設定は `device_name`・`baudrate`・`read_period_sec` (受信を調べる周期)、つなぐ相手は `status_topic`・`activity_topic` (購読) と `trigger_service`・`stop_service` (呼び出し)。シーケンサのノード名を変えたら合わせる。`requester_id` は、シーケンサのイベントに残る要求元の名前。
+- `led_color_<意味>` の意味は、`normal` (正常)・`watch` (見守る)・`act` (人が対応する)・`operator` (人が止めている)・`start` (ボタンで始められる)・`none` (消灯)・`unknown` (分からない)。
 - 通信と表示の判断は `scripts/mmi_protocol.py`、ポートの開閉と読み書きは `scripts/mmi_serial.py` (どちらも ROS に依存しない)。
 
 ## デバイスと依存

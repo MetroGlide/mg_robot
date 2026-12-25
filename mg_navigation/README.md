@@ -57,6 +57,7 @@ controller_server の速度の上限 (`speed_limit_topic`、`nav2_msgs/SpeedLimi
 | `localization` | 自己位置監視の走行制約とセンサ構成の上限 (`mg_localization_supervisor` の出力部 `speed_limit`) |
 | `waypoint` | ウェイポイントの `set_speed_limit` と、シーケンサの `~/set_speed_limit` ([mg_waypoint_navigation](../mg_waypoint_navigation/doc/waypoint_format.md)) |
 
+- パラメータは、要求元の名前 `sources`、入力の接頭辞 `input_prefix`、出力 `output_topic` (`nav2_params.yaml` の `speed_limit_topic` と同じにする)、出し直す周期 `period_sec`。要求元を足すときは `sources` に名前を足す。
 - 上限は絶対値 [m/s] だけを扱い、0 は上限なし。割合 (`percentage`) の要求は捨てる。
 - 変わったときと、一定の周期で出す (controller_server が後から起動しても届くように)。要求元が止まっても、最後の値を保つ (遅い側に倒す)。
 - 変わったらイベント `nav.speed_limit_changed` (`limit`、その値を決めた要求元 `holders`)。
@@ -73,7 +74,7 @@ controller_server の速度の上限 (`speed_limit_topic`、`nav2_msgs/SpeedLimi
 | (他パッケージの launch) | `mg_waypoint_navigation/waypoint_sequencer.launch.py` (ウェイポイントシーケンサ) |
 | `bag_play.launch.py` | rosbag の再生中に、コストマップを動かして確認する (`costmap_for_bag_play`。引数: `simulation`、`rviz`、`map`、`planning_map`) |
 | `record_bag.launch.py` | rosbag の収録。`mg_utils` の同名の launch と別のファイル |
-| `waypoint_editor_node.launch.py` | ウェイポイントの編集。`mg_waypoint_navigation/waypoint_editor.launch.py` と重複 ([注意](#注意)) |
+| `waypoint_editor_node.launch.py` | ウェイポイントの編集 (引数: `load_path`、`save_path`)。`mg_waypoint_navigation/waypoint_editor.launch.py` と重複 ([注意](#注意)) |
 
 ### bringup.launch.py の引数
 
@@ -100,7 +101,7 @@ controller_server の速度の上限 (`speed_limit_topic`、`nav2_msgs/SpeedLimi
 | `record_bag` | rosbag の収録 |
 | `namespace`、`use_namespace` | 名前空間 |
 | `autostart` | ライフサイクルノードの自動起動 |
-| `use_composition` | コンポーネントとして起動 |
+| `use_composition` | コンポーネントとして起動 (載せるコンテナは、下の launch の `container_name`) |
 | `use_respawn` | 落ちたノードの再起動 |
 | `log_level` | ログのレベル |
 
