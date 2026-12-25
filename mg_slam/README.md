@@ -8,7 +8,7 @@ slam_toolbox による 2D SLAM の launch と設定、地図のプレビュー�
 
 | ファイル | 内容 | compose サービス |
 | :--- | :--- | :--- |
-| `bringup_slam_toolbox.launch.py` | slam_toolbox (オンラインの非同期) と `map_saver`、軌跡の配信、RViz2、rosbag の収録 | `slam` (`mg_bringup` の `bringup_slam_toolbox.launch.py` 経由) |
+| `bringup_slam_toolbox.launch.py` | slam_toolbox (オンラインの同期モード) と `map_saver`、軌跡の配信、RViz2、rosbag の収録 | `slam` (`mg_bringup` の `bringup_slam_toolbox.launch.py` 経由) |
 | `map_preview.launch.py` | 保存済みの SLAM の出力 (地図・アンカー・ポーズグラフ) を配信して、見る | `map-preview` |
 | `record_bag.launch.py` | rosbag の収録 (`mg_utils` の同名の launch とは別のファイル) | なし |
 
@@ -16,7 +16,7 @@ slam_toolbox による 2D SLAM の launch と設定、地図のプレビュー�
 
 | 引数 | 内容 |
 | :--- | :--- |
-| `slam_params_file` | slam_toolbox のパラメータ |
+| `slam_toolbox_params_file` | slam_toolbox のパラメータ |
 | `simulation` | `use_sim_time` |
 | `log_level` | ログのレベル |
 | `rviz` | RViz2 の起動 |
@@ -42,7 +42,7 @@ slam_toolbox の RViz2 プラグインで、地図の保存や、ループクロ
 make slam OPTS="record_bag:=true"
 ```
 
-収録するトピックは `params/record_topic_list.txt` (30 トピック)。GNSS を使うときは、`/gps/fix` または `/navpvt` が必要。
+収録するトピックは `params/record_topic_list.txt`。GNSS を使うときは、`/gps/fix` または `/navpvt` が必要。
 手動の収録は、`tools/scripts/record.sh` ([tools の README](../tools/README.md))。
 
 ### 保存済みの地図のプレビュー
@@ -50,7 +50,7 @@ make slam OPTS="record_bag:=true"
 make ターゲットはない。compose のサービス `map-preview` を使う。
 
 ```bash
-SLAM_MAP_DIR=/root/ros2_data/map/<地図名> docker compose up map-preview
+SLAM_MAP_DIR=/root/ros2_data/slam_maps/<地図名> docker compose up map-preview
 ```
 
 `SLAM_MAP_DIR` に、`map.yaml`・`gnss_transform.yaml`・`pose_graph.json` がある SLAM の出力を指定すると、`map_server`、`anchor_publisher`、`pose_graph_preview` が起動し、RViz2 や Web UI で見られる。
