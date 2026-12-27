@@ -56,4 +56,4 @@ base_footprint
 
 ## 依存
 
-`package.xml` の `exec_depend` に、`realsense2_description` と `joint_state_publisher` が無い。`joint_state_publisher_gui` が書かれているが、launch は使っていない。
+`package.xml`: `urdf`、`xacro`、`robot_state_publisher`、`joint_state_publisher`、`realsense2_description` (RealSense の形状)。`joint_state_publisher_gui` も書かれているが、launch は使っていない。

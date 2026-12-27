@@ -28,7 +28,7 @@ compose のサービス (`make slam`、`make navigation` など) は、ここの
 | 引数 | 内容 |
 | :--- | :--- |
 | `simulation` | `true` でセンサのドライバを起動しない |
-| `drive` | モータドライバを起動するか ([注意](#注意)) |
+| `drive` | モータドライバを起動するか (実機のみ。`simulation` が `true` なら起動しない) |
 | `use_odom` / `use_odom_tf` | ホイールオドメトリ / `odom→base_footprint` の TF |
 | `use_lidar` / `use_gps` / `use_realsense` | 各センサ |
 | `use_odom_corrector` | ホイールオドメトリの補正ノード |
@@ -67,7 +67,7 @@ compose のサービス (`make slam`、`make navigation` など) は、ここの
 | `bridge_params_file` | GNSS ブリッジのパラメータ |
 | `gnss_transform_file` | GNSS を地図の座標に変換するファイル |
 
-`bringup_common` に渡す `drive` は `false` で固定。
+`bringup_common` に渡す `drive` は `true` で固定 (実機では、モータドライバを必ず起動する)。
 
 ### bringup_slam_toolbox
 
@@ -102,9 +102,8 @@ compose のサービス (`make slam`、`make navigation` など) は、ここの
 
 ## 注意
 
-- `drive` を `true` にしてもしなくても、実機 (`simulation:=false`) ではモータドライバが起動する。`mg_drivers/launch/bringup.launch.py` の条件式が、Python の `and` で書かれているため。
 - `navigation` サービスの `map_path` と `planning_map_path` の既定の地図は、launch に固定されている。別の地図を使うときは引数で渡す ([doc/environment.md](../doc/environment.md#地図の指定))。
 
 ## 依存
 
-`package.xml` の依存は `mg_utils`・`mg_diagnostics`・`mg_navigation`。launch が実際に include する次のパッケージは、`package.xml` に書かれていない: `mg_drivers`、`mg_description`、`mg_localization_supervisor`、`mg_slam`、`slam_gnss_2d`、`robot_localization`。
+`package.xml` の依存は、launch が include・起動するパッケージ: `mg_utils`、`mg_drivers`、`mg_description`、`mg_diagnostics`、`mg_navigation`、`mg_localization_supervisor`、`mg_slam`、`slam_gnss_2d`、`robot_localization`。`rviz2` は、表示を使うイメージにだけ入れるので、書いていない。

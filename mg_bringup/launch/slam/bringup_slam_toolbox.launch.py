@@ -28,7 +28,7 @@ def generate_launch_description():
         "simulation", default=EnvironmentVariable("SIMULATION")
     )
     drive_arg = launch_argument_creator.create(
-        "drive", default="false")
+        "drive", default="true")
     rviz_arg = launch_argument_creator.create(
         "rviz", default=EnvironmentVariable("USE_RVIZ")
     )
