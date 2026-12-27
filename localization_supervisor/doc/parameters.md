@@ -228,6 +228,37 @@ AMCL 検証ゲート ([motion_gate.md](./motion_gate.md)、自己位置監視と
 | `manual_pose_topic` | 手動の初期姿勢のトピック (空なら受けない) |
 | `manual_pose_as_given_topic` | 照合せずに、与えられた姿勢のまま補正する手動の初期姿勢のトピック (空なら受けない) |
 
+### gate.map_match
+
+候補の姿勢の周りでスキャンを地図に照合し、どの仮説に決めるか ([照合で決める](./motion_gate.md#照合で決める))。
+
+| キー | 内容 |
+| :--- | :--- |
+| `min_ratio` | 決めるのに要る一致率の下限 |
+| `margin` | 決めるのに要る、離れた次点との一致率の差 |
+| `separation_m`・`separation_yaw_rad` | 照合した後の姿勢が、これより離れていれば別の仮説とみなす |
+| `narrow_xy_m`・`narrow_yaw_rad` | 狭い範囲。候補の探す範囲の下限で、これ以下なら細かい格子で探す |
+| `step_xy_m`・`step_yaw_rad` | 狭い範囲の格子の刻み |
+| `cap_xy_m`・`cap_yaw_rad` | 候補ごとの探す範囲の上限。`gate.settings` の手動の初期姿勢の範囲は、この中にする |
+| `wide_step_xy_m`・`wide_step_yaw_rad` | 狭い範囲を超えるときの、粗い格子の刻み。大きいほど軽く、山を取りこぼしやすい |
+| `tolerance_m`・`coarse_tolerance_m` | スキャンの点が地図と一致したとみなす距離 (細かい格子・粗い格子) |
+| `coarse_candidates` | 粗い格子から絞り込む候補の数 |
+| `max_points` | 照合に使う点の数の上限 (負荷に効く) |
+| `field_radius_m` | 地図の距離場を作る半径。スキャンの重ね合わせに使う点の距離 (`scan_buffer.max_range_m`) を覆う |
+
+### gate.initial_search
+
+GNSS の周りを、向きは全周で照合する ([未初期化の処理](./motion_gate.md#未初期化の処理-初期全周探索があるとき))。GNSS による初期化ノードの `verify.*` も同じキーを使う。
+
+| キー | 内容 |
+| :--- | :--- |
+| `search_range_m`・`step_xy_m`・`step_yaw_rad` | GNSS の位置から探す範囲と、粗い格子の刻み |
+| `scan_radius_m` | これより遠いスキャンの点を使わない。距離場を作る範囲にも効く (負荷) |
+| `tolerance_m`・`coarse_tolerance_m`・`coarse_candidates` | `gate.map_match` と同じ。線の太い地図では `tolerance_m` を狭くする |
+| `min_points`・`min_ratio`・`ambiguity_margin`・`separation_m` | 決めるのに要る点の数・一致率・次点との差と、別の仮説とみなす距離 |
+| `matched_std_m`・`matched_std_yaw_rad` | 合ったときに出す姿勢の標準偏差 |
+| `fallback_std_m`・`fallback_std_yaw_rad` | 決まらず、GNSS の位置をそのまま出すときの標準偏差。AMCL の粒子を撒く広さになる |
+
 ### gate.settings
 
 調整の方針は、イベント ([motion_gate.md](./motion_gate.md#診断とイベント)) の何を見て、どちらへ動かすか。0 や偽で無効にできるキーは、その仕組みを切る手段にもなる ([mg_navigation の localization.md](../../mg_navigation/doc/localization.md#実機で試す))。

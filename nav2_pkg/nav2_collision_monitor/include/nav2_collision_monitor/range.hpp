@@ -11,6 +11,8 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+//
+// Modified by MetroGlide contributors. See nav2_pkg/README.md.
 
 #ifndef NAV2_COLLISION_MONITOR__RANGE_HPP_
 #define NAV2_COLLISION_MONITOR__RANGE_HPP_

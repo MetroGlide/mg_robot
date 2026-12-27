@@ -111,8 +111,8 @@ Docker のログのローテーション設定。compose の `${LOG_MAX_SIZE}` �
 
 | パス | 内容 | 作るもの |
 | :--- | :--- | :--- |
-| `map/` | 地図 (`*.yaml`・`*.pgm`)、`gnss_transform.yaml`、`waypoint.yaml`、`map_list.txt` (地図の一覧。`waypoint-editor` と `bag-plot-gnss-map` が読む) | SLAM の保存、ウェイポイントの編集 |
-| `map/latest`、`map/latest_opt` | SLAM の出力 (再最適化の入力・結果の既定) | SLAM、`make reoptimize` |
+| `map/` | 走行に使う地図 (`*.yaml`・`*.pgm`)、`gnss_transform.yaml`、`waypoint.yaml`、`map_list.txt` (地図の一覧。`waypoint-editor` と `bag-plot-gnss-map` が読む) | 人が置く (SLAM の出力、ウェイポイントの編集の結果) |
+| `slam_maps/<名前>/` | SLAM の出力 (`map.yaml`・`gnss_transform.yaml`・`pose_graph.json` など)。`slam_maps/latest`・`slam_maps/latest_opt` は、再最適化の入力・結果の既定。走行に使うものは `map/` に置く | SLAM の保存、Web UI、`make reoptimize` |
 | `rosbag/` | 収録した bag と、`summary.md` などの解析結果 | `record_bag.launch.py`、`tools/scripts/record.sh`、`make bag-*` |
 | `scenario_results/<日時>/` | シナリオテストの結果 | `make scenario-test*` |
 | `ros_log/` | ROS のファイルログ (`ROS_LOG_DIR`)。古いものは `make logs-clean` で削除 | 全サービス |

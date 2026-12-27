@@ -96,10 +96,10 @@ ros2 launch slam_gnss_2d offline_slam_gnss_2d.launch.py bag_path:=<bag> start_ti
 保存したポーズグラフを読み込み、ループの追加の探索や一括最適化 (Levenberg-Marquardt) をやり直す。
 
 ```bash
-ros2 launch slam_gnss_2d reoptimize.launch.py input_dir:=/root/ros2_data/slam_maps/latest bag_path:=<bag> rviz:=true
+ros2 launch slam_gnss_2d reoptimize.launch.py input_dir:=/root/ros2_data/slam_maps/latest bag_path:=<bag> save_dir:=/root/ros2_data/slam_maps/latest_opt
 ```
 
-`rviz` 引数はない。結果は `save_dir` (省略時は `input_dir` と同じ) に保存される。
+最適化が終わると、保存のサービスの呼び出しを待つ ([地図とパラメータの保存](#地図とパラメータの保存))。サービスで保存先を指定しなければ `save_dir` に、それも空なら `/root/ros2_data/slam_maps/<日時>_opt` に保存する。RViz2 は起動しない。
 
 ### 地図とパラメータの保存
 

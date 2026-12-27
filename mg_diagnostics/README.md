@@ -3,7 +3,7 @@
 状態監視の「集める」層。各ノードが出す診断 (`/diagnostics`) を集約して `/diagnostics_agg` に出し、自分で診断を出せないノードを外から調べ、イベントログを `/events` に中継する。
 どの状態をどのノードが判定するか、診断・イベントの書式は [doc/monitoring.md](../doc/monitoring.md)。Web UI は、`/diagnostics_agg` と `/events` を表示する ([mg_ui](../mg_ui/README.md))。
 
-スタック (`make navigation`、`make slam`、`make slam-gnss-2d`) の bringup (`mg_bringup/launch/common/bringup_common.launch.py`) が、`monitoring.launch.py` を起動する。専用のコンテナは無い。
+スタックの共通の launch (`mg_bringup/launch/common/bringup_common.launch.py`) が、`monitoring.launch.py` を起動する。専用のコンテナは無い。`make navigation`、`make slam`、`mg_bringup` の `bringup_slam_gnss_2d.launch.py` が当たる。`make slam-gnss-2d` は SLAM のノードだけを起動するので、監視も起動しない。
 
 ## ノード
 

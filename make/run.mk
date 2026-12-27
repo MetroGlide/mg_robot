@@ -31,9 +31,9 @@ offline-slam-gnss-2d: ## rosbag からオフライン SLAM [BAG DETACH OPTS]
 	$(if $(BAG),ROSBAG_FILE=$(BAG) )$(_compose_opts)$(COMPOSE) up $(_up_flags) offline-slam-gnss-2d
 
 # 保存済みの SLAM 出力を再最適化する。.env に各変数があれば引数なしで実行できる。
-#   INPUT_DIR=<dir>  入力する SLAM 出力 (例: /app/maps/latest)
-#   SAVE_DIR=<dir>   保存先 (例: /app/maps/latest_opt)
-#   BAG_PATH=<bag>   使う rosbag (例: /app/bags/my_bag)
+#   INPUT_DIR=<dir>  入力する SLAM 出力 (例: /root/ros2_data/slam_maps/latest)
+#   SAVE_DIR=<dir>   保存先 (例: /root/ros2_data/slam_maps/latest_opt)
+#   BAG_PATH=<bag>   使う rosbag (例: /root/ros2_data/rosbag/my_bag)
 #   OPTS="..."
 reoptimize: ## SLAM 出力を再最適化 [INPUT_DIR SAVE_DIR BAG_PATH OPTS]
 	$(if $(INPUT_DIR),INPUT_DIR=$(INPUT_DIR) )$(if $(SAVE_DIR),SAVE_DIR=$(SAVE_DIR) )$(if $(BAG_PATH),BAG_PATH=$(BAG_PATH) )$(_compose_opts)$(COMPOSE) run --rm reoptimize-slam

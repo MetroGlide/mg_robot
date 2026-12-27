@@ -34,6 +34,7 @@
  *
  * Author: Alexey Merzlyakov
  *********************************************************************/
+// Modified by MetroGlide contributors. See nav2_pkg/README.md.
 
 #include "nav2_costmap_2d/costmap_filters/speed_filter.hpp"
 

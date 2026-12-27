@@ -1,3 +1,4 @@
+# Modified by MetroGlide contributors. See nav2_pkg/README.md.
 cmake_minimum_required(VERSION 3.5)
 project(nav2_msgs)
 

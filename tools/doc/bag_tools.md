@@ -159,7 +159,11 @@ python3 tools/scripts/diff_bag_list.py /path/to/record_topics.txt
 
 ## `record.sh` & `bag_play.sh` (rosbag 記録・再生)
 
+`ros2` が要るので、develop コンテナの中 (`make shell-develop`) で実行します。
+
 ```bash
+cd /app
+
 # SLAM・TF・GNSS の軽量版記録 (軽量版)
 ./tools/scripts/record.sh -m slam
 

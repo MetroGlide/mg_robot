@@ -13,6 +13,7 @@ MG-01 の独自メッセージ・サービスの定義。ノードは持たな�
 | `ActivityLamp` / `ActivityLampTable` | 活動の code ごとの状態ランプの意味の全体 | `waypoint_sequencer_node` (トピック `~/activity_lamps`、transient_local) | Web UI (ランプの見方) |
 | `WaypointInfo` | ウェイポイント 1 点の情報 (位置、到達許容 (未使用)、通過点か、通過の半径、到達時のアクションの種類) | `waypoint_sequencer_node` | `WaypointList` の要素 |
 | `WaypointList` | 読み込んだウェイポイントの一覧 | `waypoint_sequencer_node` (トピック `~/waypoints`、transient_local) | Web UI、`mg_scenario_test`、`waypoint_editor_node` |
+| `PathCandidateCheck` | 計画した経路の候補を採用するかの判定 (長すぎて棄却したか、経路の長さ・直線距離・上限)。表示用 | `mg_navigation` の BT プラグイン `CommitPath` | `waypoint_sequencer_node` (活動の表示) |
 | `PoseGraphDiff` | SLAM のポーズグラフの差分 (新しいノード、エッジ、GNSS の prior、ループ) | `mg_slam` のプレビュー (`pose_graph_preview_node.py`) | Web UI |
 
 ## サービス (`srv/`)
@@ -25,6 +26,7 @@ MG-01 の独自メッセージ・サービスの定義。ノードは持たな�
 | `LoadMaps` | 測位用・計画用の地図を `map_server` に読み込ませる (空文字の側は変更しない) | `waypoint_sequencer_node` (`~/load_map`) | Web UI |
 | `SetNavigationMode` | シーケンスの走行モードを変える (ゴールを走っていないときだけ受け付ける) | `waypoint_sequencer_node` (`~/set_navigation_mode`) | Web UI |
 | `SetSpeedLimit` | ウェイポイントで指定する速度の上限を変える (0 は上限なし) | `waypoint_sequencer_node` (`~/set_speed_limit`) | Web UI |
+| `AmclReseed` | 今の推定姿勢の周りに AMCL を撒き直して戻す (アクション `amcl_reseed` と同じ手順) | `waypoint_sequencer_node` (`~/amcl_reseed`) | Web UI |
 | `GetPoseGraph` | ポーズグラフ全体を取得する | `mg_slam` のプレビュー (`pose_graph_preview_node.py`) | Web UI |
 | `ResetSimRobotPose` | シミュレータのロボットの位置を戻す | なし (どこからも使われていない) | なし |
 
